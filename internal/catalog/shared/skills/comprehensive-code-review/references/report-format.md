@@ -11,9 +11,13 @@ Use this template for the consolidated report in Phase 4.
 
 ## Acceptance Criteria & Design Target Audit
 
-| ID | Requirement / Target (Plan / Brief / Design) | Status | Mounted Runtime Evidence (`file:line`) |
-|----|----------------------------------------------|--------|----------------------------------------|
+| ID | Requirement / Target (Plan / Ticket / PR / Brief / Design) | Status | Mounted Runtime Evidence (`file:line`) |
+|----|------------------------------------------------------------|--------|----------------------------------------|
 | AC-1 | {Required runtime behavior & success metric} | {PASS | FAIL} | `path/to/mounted_file:line` |
+| T-1 | {Ticket acceptance criterion, verbatim} | {PASS | FAIL | DEFERRED} | `path/to/mounted_file:line` |
+| PR-1 | {Claim from the PR description} | {PASS | FAIL} | `path/to/mounted_file:line` |
+
+**Ticket:** {KEY — title, linked} | **PR description vs diff:** {matches | N unbacked claims | N undescribed changes}
 
 ## CRITICAL ({count})
 ### 1. [Short title]
