@@ -58,7 +58,7 @@ func TestBuiltinFlowsDefinition(t *testing.T) {
 	if ag.Root != "~/.gemini" {
 		t.Fatalf("antigravity root = %q, want ~/.gemini", ag.Root)
 	}
-	if len(ag.OptIn) != 2 || ag.OptIn[0].ID != "auth" || !ag.OptIn[0].Sensitive || ag.OptIn[0].Mode != 0600 {
+	if len(ag.OptIn) != 3 || ag.OptIn[0].ID != "auth" || !ag.OptIn[0].Sensitive || ag.OptIn[0].Mode != 0600 || ag.OptIn[1].ID != "history" || ag.OptIn[2].ID != OptInPortableHistory {
 		t.Fatalf("unexpected antigravity opt-in config: %+v", ag.OptIn)
 	}
 
@@ -69,7 +69,7 @@ func TestBuiltinFlowsDefinition(t *testing.T) {
 	if cl.Root != "~" {
 		t.Fatalf("claude root = %q, want ~", cl.Root)
 	}
-	if len(cl.OptIn) != 2 || cl.OptIn[0].ID != "auth" || !cl.OptIn[0].Sensitive || cl.OptIn[0].Mode != 0600 {
+	if len(cl.OptIn) != 3 || cl.OptIn[0].ID != "auth" || !cl.OptIn[0].Sensitive || cl.OptIn[0].Mode != 0600 || cl.OptIn[1].ID != "history" || cl.OptIn[2].ID != OptInPortableHistory {
 		t.Fatalf("unexpected claude opt-in config: %+v", cl.OptIn)
 	}
 

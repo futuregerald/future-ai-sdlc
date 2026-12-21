@@ -25,6 +25,8 @@ type exportFlags struct {
 	includeOptIn     []string
 	prismProjects    []string
 	prismMode        string
+	historyProjects  []string
+	historyExclude   []string
 	passwordFile     string
 	allowCustomHooks bool
 	dryRun           bool
@@ -36,6 +38,8 @@ type importFlags struct {
 	flows            []string
 	includeOptIn     []string
 	prismProjects    []string
+	historyProjects  []string
+	historyExclude   []string
 	conflict         string
 	noBackup         bool
 	passwordFile     string
@@ -114,9 +118,11 @@ func newExportCommand() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&flags.all, "all", false, "Export all detected flows with portable defaults without launching the TUI")
 	cmd.Flags().StringSliceVar(&flags.flows, "flows", nil, "Comma-separated flow IDs to export")
-	cmd.Flags().StringSliceVar(&flags.includeOptIn, "include-opt-in", nil, "Opt-in groups to include (e.g. auth, history, or flow:group)")
+	cmd.Flags().StringSliceVar(&flags.includeOptIn, "include-opt-in", nil, "Opt-in groups to include (e.g. auth, history, portable-history, or flow:group)")
 	cmd.Flags().StringSliceVar(&flags.prismProjects, "prism-projects", nil, "Prism project names to export (or 'all')")
 	cmd.Flags().StringVar(&flags.prismMode, "prism-mode", syncbundle.PrismModePortable, "Prism export mode: portable or full")
+	cmd.Flags().StringSliceVar(&flags.historyProjects, "history-projects", nil, "Project slug globs to include for portable-history (e.g. my-app,api-*)")
+	cmd.Flags().StringSliceVar(&flags.historyExclude, "history-exclude", nil, "Project slug globs to exclude for portable-history (exclude wins)")
 	cmd.Flags().StringVar(&flags.passwordFile, "password-file", "", "Read encryption password from a file (recommended chmod 0600)")
 	cmd.Flags().BoolVar(&flags.allowCustomHooks, "allow-custom-hooks", false, "Allow executing locally defined custom flow export hooks")
 	cmd.Flags().BoolVarP(&flags.dryRun, "dry-run", "n", false, "Preview export contents without writing a bundle file")
@@ -137,8 +143,10 @@ func newImportCommand() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&flags.all, "all", false, "Import all default items in the bundle without launching the TUI")
 	cmd.Flags().StringSliceVar(&flags.flows, "flows", nil, "Comma-separated flow IDs to import")
-	cmd.Flags().StringSliceVar(&flags.includeOptIn, "include-opt-in", nil, "Opt-in groups to import (e.g. auth, history, or flow:group)")
+	cmd.Flags().StringSliceVar(&flags.includeOptIn, "include-opt-in", nil, "Opt-in groups to import (e.g. auth, history, portable-history, or flow:group)")
 	cmd.Flags().StringSliceVar(&flags.prismProjects, "prism-projects", nil, "Prism project names to import")
+	cmd.Flags().StringSliceVar(&flags.historyProjects, "history-projects", nil, "Project slug globs to include for portable-history (e.g. my-app,api-*)")
+	cmd.Flags().StringSliceVar(&flags.historyExclude, "history-exclude", nil, "Project slug globs to exclude for portable-history (exclude wins)")
 	cmd.Flags().StringVar(&flags.conflict, "conflict", syncbundle.ConflictOverwrite, "Conflict mode: overwrite, skip, or merge")
 	cmd.Flags().BoolVar(&flags.noBackup, "no-backup", false, "Skip creating an automatic safety backup snapshot before importing")
 	cmd.Flags().StringVar(&flags.passwordFile, "password-file", "", "Read decryption password from a file (recommended chmod 0600)")
@@ -150,7 +158,7 @@ func newImportCommand() *cobra.Command {
 }
 
 func shouldLaunchExportTUI(cmd *cobra.Command, flags *exportFlags) bool {
-	if flags.nonInteract || flags.dryRun || flags.all || len(flags.flows) > 0 || len(flags.includeOptIn) > 0 || len(flags.prismProjects) > 0 || flags.passwordFile != "" || flags.allowCustomHooks {
+	if flags.nonInteract || flags.dryRun || flags.all || len(flags.flows) > 0 || len(flags.includeOptIn) > 0 || len(flags.prismProjects) > 0 || len(flags.historyProjects) > 0 || len(flags.historyExclude) > 0 || flags.passwordFile != "" || flags.allowCustomHooks {
 		return false
 	}
 	if cmd != nil && cmd.Flags().Changed("prism-mode") {
@@ -160,7 +168,7 @@ func shouldLaunchExportTUI(cmd *cobra.Command, flags *exportFlags) bool {
 }
 
 func shouldLaunchImportTUI(cmd *cobra.Command, flags *importFlags) bool {
-	if flags.nonInteract || flags.dryRun || flags.all || len(flags.flows) > 0 || len(flags.includeOptIn) > 0 || len(flags.prismProjects) > 0 || flags.noBackup || flags.passwordFile != "" || flags.allowCustomHooks {
+	if flags.nonInteract || flags.dryRun || flags.all || len(flags.flows) > 0 || len(flags.includeOptIn) > 0 || len(flags.prismProjects) > 0 || len(flags.historyProjects) > 0 || len(flags.historyExclude) > 0 || flags.noBackup || flags.passwordFile != "" || flags.allowCustomHooks {
 		return false
 	}
 	if cmd != nil && cmd.Flags().Changed("conflict") {
@@ -220,6 +228,8 @@ func runExport(cmd *cobra.Command, args []string, flags *exportFlags) error {
 		IncludeOptIn:     flags.includeOptIn,
 		PrismProjects:    normalizePrismProjectFlags(flags.prismProjects),
 		PrismMode:        flags.prismMode,
+		HistoryProjects:  flags.historyProjects,
+		HistoryExclude:   flags.historyExclude,
 		AllowCustomHooks: flags.allowCustomHooks,
 		DryRun:           flags.dryRun,
 	})
@@ -241,6 +251,14 @@ func runExport(cmd *cobra.Command, args []string, flags *exportFlags) error {
 		if len(res.PrismProjects) > 0 {
 			_, _ = fmt.Fprintf(out, "Prism projects: %s\n", strings.Join(res.PrismProjects, ", "))
 		}
+	}
+	if res.PortableHistory != nil && res.PortableHistory.TranscriptCount > 0 {
+		projNames := make([]string, 0, len(res.PortableHistory.Projects))
+		for _, p := range res.PortableHistory.Projects {
+			projNames = append(projNames, p.Name)
+		}
+		_, _ = fmt.Fprintf(out, "Portable history: %d transcript(s) across %d project(s) (%s)\n",
+			res.PortableHistory.TranscriptCount, len(res.PortableHistory.Projects), strings.Join(projNames, ", "))
 	}
 	if len(res.CustomFlows) > 0 {
 		_, _ = fmt.Fprintf(out, "Custom flows: %s\n", strings.Join(res.CustomFlows, ", "))
@@ -311,6 +329,8 @@ func runImport(cmd *cobra.Command, args []string, flags *importFlags) error {
 		Flows:            flags.flows,
 		IncludeOptIn:     flags.includeOptIn,
 		PrismProjects:    normalizePrismProjectFlags(flags.prismProjects),
+		HistoryProjects:  flags.historyProjects,
+		HistoryExclude:   flags.historyExclude,
 		ConflictMode:     conflictMode,
 		NoBackup:         flags.noBackup,
 		AllowCustomHooks: flags.allowCustomHooks,
@@ -335,6 +355,10 @@ func runImport(cmd *cobra.Command, args []string, flags *importFlags) error {
 		} else {
 			_, _ = fmt.Fprintf(out, "Prism (%s): processed\n", res.PrismMode)
 		}
+	}
+	if res.PortableHistoryFiles > 0 {
+		_, _ = fmt.Fprintf(out, "Portable history: %d transcript(s) across %d project(s) (%s) -> %s\n",
+			res.PortableHistoryFiles, len(res.PortableHistoryProjects), strings.Join(res.PortableHistoryProjects, ", "), env.HistoryDir())
 	}
 	if len(res.CustomFlows) > 0 {
 		_, _ = fmt.Fprintf(out, "Custom flows restored: %s\n", strings.Join(res.CustomFlows, ", "))

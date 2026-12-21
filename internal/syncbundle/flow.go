@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -24,6 +25,10 @@ const (
 	FlowIDClaude      = "claude"
 	FlowIDPrism       = "prism"
 	FlowIDCustomFlows = "custom-flows"
+
+	OptInPortableHistory         = "portable-history"
+	CategoryPortableHistory      = "portable-history"
+	CategoryPortableHistoryIndex = "portable-history-index"
 
 	AppStatePlaceholder  = "{{APP_STATE}}"
 	PrismDataPlaceholder = "{{PRISM_DATA}}"
@@ -89,9 +94,13 @@ type DiscoveredFile struct {
 }
 
 type DiscoveredOptIn struct {
-	Group      OptInGroup
-	Files      []DiscoveredFile
-	TotalBytes int64
+	Group        OptInGroup
+	Files        []DiscoveredFile
+	TotalBytes   int64
+	Synthetic    bool
+	ItemCount    int
+	Projects     []string
+	ProjectInfos []PortableHistoryProjectInfo
 }
 
 type DiscoveredFlow struct {
@@ -105,13 +114,14 @@ type DiscoveredFlow struct {
 }
 
 type DiscoveryResult struct {
-	Flows         []DiscoveredFlow
-	PrismProjects []PrismProjectInfo
-	PrismHasData  bool
-	PrismHasCfg   bool
-	PrismMediaCnt int
-	MCPServers    []string
-	Warnings      []string
+	Flows                   []DiscoveredFlow
+	PrismProjects           []PrismProjectInfo
+	PrismHasData            bool
+	PrismHasCfg             bool
+	PrismMediaCnt           int
+	PortableHistoryProjects []PortableHistoryProjectInfo
+	MCPServers              []string
+	Warnings                []string
 }
 
 func isReservedBuiltinFlowID(id string) bool {
@@ -203,6 +213,11 @@ func BuiltinFlows() []FlowDef {
 						"antigravity/conversations/**",
 					},
 				},
+				{
+					ID:          OptInPortableHistory,
+					Name:        "Portable Markdown chat transcripts",
+					Description: "Cross-machine readable Markdown transcripts + INDEX.md (saved to ~/.config/sdlc/history/)",
+				},
 			},
 		},
 		{
@@ -282,6 +297,11 @@ func BuiltinFlows() []FlowDef {
 						".claude/history.jsonl",
 						".claude/todos/**",
 					},
+				},
+				{
+					ID:          OptInPortableHistory,
+					Name:        "Portable Markdown chat transcripts",
+					Description: "Cross-machine readable Markdown transcripts + INDEX.md (saved to ~/.config/sdlc/history/)",
 				},
 			},
 		},
@@ -407,6 +427,46 @@ func pathHasDotDot(p string) bool {
 		}
 	}
 	return false
+}
+
+func isCaseInsensitiveOS(goos string) bool {
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	return goos == "darwin" || goos == "windows"
+}
+
+func normalizePathForCompare(p, goos string) string {
+	slashed := strings.ReplaceAll(p, `\`, "/")
+	prefix := ""
+	if len(slashed) >= 2 && slashed[1] == ':' && ((slashed[0] >= 'A' && slashed[0] <= 'Z') || (slashed[0] >= 'a' && slashed[0] <= 'z')) {
+		prefix = slashed[:2]
+		slashed = slashed[2:]
+		if slashed == "" {
+			slashed = "/"
+		}
+	}
+	cleaned := prefix + path.Clean(slashed)
+	if isCaseInsensitiveOS(goos) {
+		cleaned = strings.ToLower(cleaned)
+	}
+	return cleaned
+}
+
+func relWithinBaseDirForOS(baseDir, candidate, goos string) (string, bool) {
+	if baseDir == "" || candidate == "" {
+		return "", false
+	}
+	b := normalizePathForCompare(baseDir, goos)
+	c := normalizePathForCompare(candidate, goos)
+	if b == c {
+		return ".", true
+	}
+	prefix := strings.TrimRight(b, "/") + "/"
+	if !strings.HasPrefix(c, prefix) {
+		return "", false
+	}
+	return c[len(prefix):], true
 }
 
 func isWithinBaseDir(baseDir, candidate string) bool {
@@ -1261,6 +1321,9 @@ func Discover(env platform.Env) (*DiscoveryResult, error) {
 		mcpSet[s] = true
 	}
 
+	phProjectMap := make(map[string]*PortableHistoryProjectInfo)
+	phProjectHarnesses := make(map[string]map[string]bool)
+
 	for _, def := range BuiltinFlows() {
 		if def.ID == FlowIDPrism {
 			df, projects, hasData, hasCfg, mediaCnt, err := discoverPrismFlow(def, env)
@@ -1278,7 +1341,46 @@ func Discover(env platform.Env) (*DiscoveryResult, error) {
 		if err != nil {
 			res.Warnings = append(res.Warnings, fmt.Sprintf("flow %s discovery: %v", def.ID, err))
 		}
+		if def.ID == FlowIDAntigravity || def.ID == FlowIDClaude {
+			phOpt, phProjs, phWarn := discoverPortableHistoryForFlow(env, def)
+			if phWarn != "" {
+				res.Warnings = append(res.Warnings, phWarn)
+			}
+			if phOpt != nil && phOpt.ItemCount > 0 {
+				df.OptIns = append(df.OptIns, *phOpt)
+				df.Detected = true
+				for _, p := range phProjs {
+					agg, ok := phProjectMap[p.Name]
+					if !ok {
+						agg = &PortableHistoryProjectInfo{Name: p.Name}
+						phProjectMap[p.Name] = agg
+						phProjectHarnesses[p.Name] = make(map[string]bool)
+					}
+					agg.TranscriptCount += p.TranscriptCount
+					agg.EstimatedBytes += p.EstimatedBytes
+					if p.Harness != "" {
+						phProjectHarnesses[p.Name][p.Harness] = true
+					}
+				}
+			}
+		}
 		res.Flows = append(res.Flows, df)
+	}
+
+	if len(phProjectMap) > 0 {
+		out := make([]PortableHistoryProjectInfo, 0, len(phProjectMap))
+		for name, info := range phProjectMap {
+			if hs := phProjectHarnesses[name]; len(hs) == 1 {
+				for h := range hs {
+					info.Harness = h
+				}
+			}
+			out = append(out, *info)
+		}
+		sort.Slice(out, func(i, j int) bool {
+			return out[i].Name < out[j].Name
+		})
+		res.PortableHistoryProjects = out
 	}
 
 	userFlows, loadWarnings, err := LoadUserFlows(env.FlowsDir(), env)

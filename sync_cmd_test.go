@@ -308,3 +308,81 @@ func TestImportNonInteractiveValidationErrors(t *testing.T) {
 		t.Fatalf("expected error previewing missing bundle")
 	}
 }
+
+func TestExportImportCLIPortableHistoryFlagsAndSummary(t *testing.T) {
+	expCmd := newExportCommand()
+	if expCmd.Flags().Lookup("history-projects") == nil || expCmd.Flags().Lookup("history-exclude") == nil {
+		t.Fatalf("export command missing --history-projects or --history-exclude flags")
+	}
+	if !strings.Contains(expCmd.Flags().Lookup("include-opt-in").Usage, "portable-history") {
+		t.Fatalf("export --include-opt-in usage must mention portable-history")
+	}
+	impCmd := newImportCommand()
+	if impCmd.Flags().Lookup("history-projects") == nil || impCmd.Flags().Lookup("history-exclude") == nil {
+		t.Fatalf("import command missing --history-projects or --history-exclude flags")
+	}
+	if !strings.Contains(impCmd.Flags().Lookup("include-opt-in").Usage, "portable-history") {
+		t.Fatalf("import --include-opt-in usage must mention portable-history")
+	}
+
+	if shouldLaunchExportTUI(expCmd, &exportFlags{historyProjects: []string{"my-app"}}) {
+		t.Fatalf("shouldLaunchExportTUI must return false when --history-projects is set")
+	}
+	if shouldLaunchExportTUI(expCmd, &exportFlags{historyExclude: []string{"secret-*"}}) {
+		t.Fatalf("shouldLaunchExportTUI must return false when --history-exclude is set")
+	}
+	if shouldLaunchImportTUI(impCmd, &importFlags{historyProjects: []string{"my-app"}}) {
+		t.Fatalf("shouldLaunchImportTUI must return false when --history-projects is set")
+	}
+	if shouldLaunchImportTUI(impCmd, &importFlags{historyExclude: []string{"secret-*"}}) {
+		t.Fatalf("shouldLaunchImportTUI must return false when --history-exclude is set")
+	}
+
+	srcHome := t.TempDir()
+	isolateSyncEnv(t, srcHome)
+	projDir := filepath.Join(srcHome, ".claude", "projects", "-Users-dev-all")
+	if err := os.MkdirAll(projDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "s1.jsonl"), []byte(`{"type":"user","sessionId":"s1","cwd":"/work/all","timestamp":"2026-04-07T10:00:00Z","message":{"role":"user","content":"Literal project named all"}}`+"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "s2.jsonl"), []byte(`{"type":"user","sessionId":"s2","cwd":"/work/other-app","timestamp":"2026-04-07T11:00:00Z","message":{"role":"user","content":"Other project"}}`+"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("SDLC_PASSWORD", "cli-ph-pass")
+	bundlePath := filepath.Join(t.TempDir(), "ph-cli.sdlc-sync")
+
+	_, warnStderr, err := runCLI(t, "export", bundlePath, "--all", "--yes", "--history-projects", "all")
+	if err != nil {
+		t.Fatalf("export without portable-history opt-in failed: %v", err)
+	}
+	if !strings.Contains(warnStderr, "portable-history") {
+		t.Fatalf("expected warning on stderr when --history-projects passed without opt-in, got %q", warnStderr)
+	}
+
+	expOut, _, err := runCLI(t, "export", bundlePath, "--all", "--yes", "--include-opt-in", "portable-history", "--history-projects", "all")
+	if err != nil {
+		t.Fatalf("portable-history CLI export failed: %v", err)
+	}
+	if !strings.Contains(expOut, "Portable history: 1 transcript(s)") {
+		t.Fatalf("expected only literal 'all' project exported (not normalized to wildcard), got:\n%s", expOut)
+	}
+
+	dstHome := t.TempDir()
+	dstXDG, _ := isolateSyncEnv(t, dstHome)
+	t.Setenv("SDLC_PASSWORD", "cli-ph-pass")
+	impOut, _, err := runCLI(t, "import", bundlePath, "--all", "--yes", "--include-opt-in", "portable-history", "--history-projects", "all")
+	if err != nil {
+		t.Fatalf("portable-history CLI import failed: %v", err)
+	}
+	if !strings.Contains(impOut, "Portable history: 1 transcript(s)") {
+		t.Fatalf("expected portable history summary on import, got:\n%s", impOut)
+	}
+	idxPath := filepath.Join(dstXDG, "sdlc", "history", "INDEX.md")
+	idxData, err := os.ReadFile(idxPath)
+	if err != nil || !strings.Contains(string(idxData), "| all |") {
+		t.Fatalf("expected rebuilt INDEX.md with project 'all', err=%v content=%q", err, string(idxData))
+	}
+}

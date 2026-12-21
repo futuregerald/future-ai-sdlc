@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ const (
 	expScopeChoice exportStep = iota
 	expPrismProjects
 	expSubsetChecklist
+	expHistoryProjects
 	expOutputAndPassword
 	expDone
 )
@@ -32,23 +34,25 @@ type exportChecklistItem struct {
 }
 
 type exportWizardState struct {
-	step            exportStep
-	discovery       *syncbundle.DiscoveryResult
-	discoverErr     string
-	scopeIdx        int
-	subsetMode      bool
-	selectedFlows   map[string]bool
-	selectedOptIns  map[string]bool
-	selectedPrism   map[string]bool
-	prismMode       string
-	prismCursor     int
-	checklistCursor int
-	outputPath      string
-	password        string
-	confirmPassword string
-	fieldIdx        int
-	errMsg          string
-	result          *syncbundle.ExportResult
+	step                    exportStep
+	discovery               *syncbundle.DiscoveryResult
+	discoverErr             string
+	scopeIdx                int
+	subsetMode              bool
+	selectedFlows           map[string]bool
+	selectedOptIns          map[string]bool
+	selectedPrism           map[string]bool
+	selectedHistoryProjects map[string]bool
+	prismMode               string
+	prismCursor             int
+	checklistCursor         int
+	historyCursor           int
+	outputPath              string
+	password                string
+	confirmPassword         string
+	fieldIdx                int
+	errMsg                  string
+	result                  *syncbundle.ExportResult
 }
 
 func (m *Model) initExportWizard() {
@@ -57,12 +61,13 @@ func (m *Model) initExportWizard() {
 		outPath = fmt.Sprintf("sdlc-setup-%s.sdlc-sync", time.Now().Format("20060102-150405"))
 	}
 	st := &exportWizardState{
-		step:           expScopeChoice,
-		selectedFlows:  make(map[string]bool),
-		selectedOptIns: make(map[string]bool),
-		selectedPrism:  make(map[string]bool),
-		prismMode:      syncbundle.PrismModePortable,
-		outputPath:     outPath,
+		step:                    expScopeChoice,
+		selectedFlows:           make(map[string]bool),
+		selectedOptIns:          make(map[string]bool),
+		selectedPrism:           make(map[string]bool),
+		selectedHistoryProjects: make(map[string]bool),
+		prismMode:               syncbundle.PrismModePortable,
+		outputPath:              outPath,
 	}
 	disc, err := syncbundle.Discover(m.cfg.Env)
 	if err != nil {
@@ -76,6 +81,9 @@ func (m *Model) initExportWizard() {
 		}
 		for _, p := range disc.PrismProjects {
 			st.selectedPrism[p.Name] = true
+		}
+		for _, p := range disc.PortableHistoryProjects {
+			st.selectedHistoryProjects[p.Name] = true
 		}
 	}
 	m.exportState = st
@@ -95,6 +103,56 @@ func (st *exportWizardState) prismDetected() bool {
 		}
 	}
 	return false
+}
+
+func (st *exportWizardState) matchingHistoryProjects() []syncbundle.PortableHistoryProjectInfo {
+	if st == nil || st.discovery == nil || !st.subsetMode {
+		return nil
+	}
+	projMap := make(map[string]*syncbundle.PortableHistoryProjectInfo)
+	projHarnesses := make(map[string]map[string]bool)
+	for _, df := range st.discovery.Flows {
+		if !st.selectedFlows[df.Def.ID] {
+			continue
+		}
+		if !st.selectedOptIns[df.Def.ID+":"+syncbundle.OptInPortableHistory] {
+			continue
+		}
+		for _, opt := range df.OptIns {
+			if opt.Group.ID != syncbundle.OptInPortableHistory {
+				continue
+			}
+			for _, p := range opt.ProjectInfos {
+				agg, ok := projMap[p.Name]
+				if !ok {
+					agg = &syncbundle.PortableHistoryProjectInfo{Name: p.Name}
+					projMap[p.Name] = agg
+					projHarnesses[p.Name] = make(map[string]bool)
+				}
+				agg.TranscriptCount += p.TranscriptCount
+				agg.EstimatedBytes += p.EstimatedBytes
+				if p.Harness != "" {
+					projHarnesses[p.Name][p.Harness] = true
+				}
+			}
+		}
+	}
+	if len(projMap) == 0 {
+		return nil
+	}
+	out := make([]syncbundle.PortableHistoryProjectInfo, 0, len(projMap))
+	for name, info := range projMap {
+		if hs := projHarnesses[name]; len(hs) == 1 {
+			for h := range hs {
+				info.Harness = h
+			}
+		}
+		out = append(out, *info)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Name < out[j].Name
+	})
+	return out
 }
 
 func (st *exportWizardState) checklistItems() []exportChecklistItem {
@@ -117,16 +175,20 @@ func (st *exportWizardState) checklistItems() []exportChecklistItem {
 		})
 		for _, opt := range df.OptIns {
 			badge := "[OPT-IN · large]"
-			if opt.Group.Sensitive {
+			optDetail := fmt.Sprintf("%d files · %s", len(opt.Files), formatBytes(opt.TotalBytes))
+			if opt.Group.ID == syncbundle.OptInPortableHistory {
+				badge = "[OPT-IN · portable]"
+				optDetail = fmt.Sprintf("%d transcripts · %d project(s) · %s", opt.ItemCount, len(opt.Projects), formatBytes(opt.TotalBytes))
+			} else if opt.Group.Sensitive {
 				badge = "[OPT-IN · sensitive]"
 			}
 			items = append(items, exportChecklistItem{
 				isOptIn:   true,
 				key:       df.Def.ID + ":" + opt.Group.ID,
 				label:     fmt.Sprintf("%s — %s", df.Def.ID, opt.Group.Name),
-				detail:    fmt.Sprintf("%d files · %s", len(opt.Files), formatBytes(opt.TotalBytes)),
+				detail:    optDetail,
 				badge:     badge,
-				sensitive: opt.Group.Sensitive,
+				sensitive: opt.Group.Sensitive || opt.Group.ID == syncbundle.OptInPortableHistory,
 			})
 		}
 	}
@@ -149,7 +211,11 @@ func (m Model) updateExportTextKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyEsc:
 		st.errMsg = ""
 		if st.subsetMode {
-			st.step = expSubsetChecklist
+			if len(st.matchingHistoryProjects()) > 0 {
+				st.step = expHistoryProjects
+			} else {
+				st.step = expSubsetChecklist
+			}
 		} else if st.prismDetected() {
 			st.step = expPrismProjects
 		} else {
@@ -239,6 +305,7 @@ func (m Model) submitExport() (tea.Model, tea.Cmd) {
 	var flows []string
 	var optIns []string
 	var prismProjects []string
+	var historyProjects []string
 
 	if st.subsetMode {
 		for id, on := range st.selectedFlows {
@@ -254,6 +321,18 @@ func (m Model) submitExport() (tea.Model, tea.Cmd) {
 		if len(flows) == 0 {
 			st.errMsg = "Select at least one flow to export."
 			return m, nil
+		}
+		matchingHist := st.matchingHistoryProjects()
+		if len(matchingHist) > 0 {
+			for _, p := range matchingHist {
+				if st.selectedHistoryProjects[p.Name] {
+					historyProjects = append(historyProjects, p.Name)
+				}
+			}
+			if len(historyProjects) == 0 {
+				st.errMsg = "Select at least one history project to export, or press Esc to uncheck portable-history."
+				return m, nil
+			}
 		}
 	}
 
@@ -294,14 +373,15 @@ func (m Model) submitExport() (tea.Model, tea.Cmd) {
 	defer clear(pwBytes)
 
 	res, err := syncbundle.Export(context.Background(), m.cfg.Env, syncbundle.ExportOptions{
-		OutputPath:    resolvedOut,
-		Password:      pwBytes,
-		KDFParams:     kdf,
-		SDLCVersion:   m.cfg.Version,
-		Flows:         flows,
-		IncludeOptIn:  optIns,
-		PrismProjects: prismProjects,
-		PrismMode:     st.prismMode,
+		OutputPath:      resolvedOut,
+		Password:        pwBytes,
+		KDFParams:       kdf,
+		SDLCVersion:     m.cfg.Version,
+		Flows:           flows,
+		IncludeOptIn:    optIns,
+		PrismProjects:   prismProjects,
+		PrismMode:       st.prismMode,
+		HistoryProjects: historyProjects,
 	})
 	if err != nil {
 		st.errMsg = err.Error()
@@ -424,6 +504,46 @@ func (m Model) updateExportScreen(key string) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			st.errMsg = ""
+			if len(st.matchingHistoryProjects()) > 0 {
+				st.historyCursor = 0
+				st.step = expHistoryProjects
+			} else {
+				st.fieldIdx = 0
+				st.step = expOutputAndPassword
+			}
+		}
+	case expHistoryProjects:
+		projs := st.matchingHistoryProjects()
+		switch key {
+		case "esc", "backspace":
+			st.errMsg = ""
+			st.step = expSubsetChecklist
+		case "up", "k":
+			if st.historyCursor > 0 {
+				st.historyCursor--
+			}
+		case "down", "j":
+			if st.historyCursor < len(projs)-1 {
+				st.historyCursor++
+			}
+		case " ":
+			if st.historyCursor >= 0 && st.historyCursor < len(projs) {
+				name := projs[st.historyCursor].Name
+				st.selectedHistoryProjects[name] = !st.selectedHistoryProjects[name]
+				st.errMsg = ""
+			}
+		case "enter":
+			selected := 0
+			for _, p := range projs {
+				if st.selectedHistoryProjects[p.Name] {
+					selected++
+				}
+			}
+			if selected == 0 {
+				st.errMsg = "Select at least one history project to export, or press Esc to uncheck portable-history."
+				return m, nil
+			}
+			st.errMsg = ""
 			st.fieldIdx = 0
 			st.step = expOutputAndPassword
 		}
@@ -449,6 +569,8 @@ func (m Model) viewExport() string {
 		return m.viewExportPrism(st)
 	case expSubsetChecklist:
 		return m.viewExportSubset(st)
+	case expHistoryProjects:
+		return m.viewExportHistoryProjects(st)
 	case expOutputAndPassword:
 		return m.viewExportOutputAndPassword(st)
 	case expDone:
@@ -579,6 +701,37 @@ func (m Model) viewExportSubset(st *exportWizardState) string {
 	return b.String()
 }
 
+func (m Model) viewExportHistoryProjects(st *exportWizardState) string {
+	var b strings.Builder
+	b.WriteString(m.renderBotHeader("EXPORT · PORTABLE HISTORY PROJECTS",
+		"Choose which projects to include as cross-machine Markdown transcripts (~/.config/sdlc/history/)."))
+
+	projs := st.matchingHistoryProjects()
+	if len(projs) == 0 {
+		b.WriteString(m.cardStyle(false).Render(SubtitleStyle.Render("No portable history projects detected.")) + "\n")
+	} else {
+		for i, p := range projs {
+			cursor := "  "
+			if i == st.historyCursor {
+				cursor = StepPillStyle.Render("› ")
+			}
+			box := "[ ]"
+			if st.selectedHistoryProjects[p.Name] {
+				box = SlashStyle.Render("[x]")
+			}
+			line := fmt.Sprintf("%s%s %s   (%d transcript(s) · %s)",
+				cursor, box, TitleStyle.Render(p.Name), p.TranscriptCount, formatBytes(p.EstimatedBytes))
+			b.WriteString(m.cardStyle(i == st.historyCursor).Render(line) + "\n")
+		}
+	}
+
+	if st.errMsg != "" {
+		b.WriteString(m.cardStyle(false).Render(BadgeStyle.Render(st.errMsg)) + "\n")
+	}
+	b.WriteString(m.renderSimpleFooter("← Esc: Back", "Continue →", "portable-history", "Up/Down: move  ·  Space: toggle project  ·  Enter: continue  ·  Esc: back"))
+	return b.String()
+}
+
 func (m Model) viewExportOutputAndPassword(st *exportWizardState) string {
 	var b strings.Builder
 	b.WriteString(m.renderBotHeader("EXPORT · OUTPUT PATH & ENCRYPTION PASSWORD",
@@ -610,6 +763,10 @@ func (m Model) viewExportDone(st *exportWizardState) string {
 		}
 		if res.Manifest.Prism != nil {
 			lines = append(lines, fmt.Sprintf("Prism:   %s mode (%d project(s), %d media file(s))", res.Manifest.Prism.Mode, len(res.PrismProjects), res.Manifest.Prism.MediaFiles))
+		}
+		if res.PortableHistory != nil && res.PortableHistory.TranscriptCount > 0 {
+			lines = append(lines, fmt.Sprintf("Portable history: %d transcript(s) across %d project(s) (%s)",
+				res.PortableHistory.TranscriptCount, len(res.PortableHistory.Projects), formatBytes(res.PortableHistory.TotalBytes)))
 		}
 		if len(res.CustomFlows) > 0 {
 			lines = append(lines, "Custom:  "+strings.Join(res.CustomFlows, ", "))
