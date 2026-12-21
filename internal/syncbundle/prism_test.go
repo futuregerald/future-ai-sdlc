@@ -634,3 +634,403 @@ func TestCheckPrismDaemonActive(t *testing.T) {
 		}
 	}
 }
+
+func TestPrismSecuritySymlinksPermissionsAndProjectNames(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		base := testEnvForTempHome(t)
+		realDir := t.TempDir()
+		seedFullPrismDB(t, realDir, base)
+		symPrism := filepath.Join(base.HomeDir, "sym-prism")
+		if err := os.Symlink(realDir, symPrism); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := DiscoverPrismProjects(symPrism); err == nil {
+			t.Fatal("DiscoverPrismProjects must reject symlinked prismDir")
+		}
+		if _, _, err := ExportPrismPortable(symPrism, nil, base); err == nil {
+			t.Fatal("ExportPrismPortable must reject symlinked prismDir")
+		}
+		if _, _, _, err := ExportPrismFull(symPrism, t.TempDir()); err == nil {
+			t.Fatal("ExportPrismFull must reject symlinked prismDir")
+		}
+		if _, err := ImportPrismPortable(symPrism, &PrismPortableDump{Version: 1}, nil, ConflictOverwrite, base); err == nil {
+			t.Fatal("ImportPrismPortable must reject symlinked prismDir")
+		}
+		if err := ImportPrismFull(symPrism, filepath.Join(realDir, "data.db"), "", ConflictOverwrite, base); err == nil {
+			t.Fatal("ImportPrismFull must reject symlinked prismDir")
+		}
+
+		walDir := filepath.Join(base.HomeDir, "wal-sym-prism")
+		if err := os.MkdirAll(walDir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		outsideTarget := filepath.Join(t.TempDir(), "victim")
+		if err := os.WriteFile(outsideTarget, []byte("x"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outsideTarget, filepath.Join(walDir, "data.db-wal")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := DiscoverPrismProjects(walDir); err == nil {
+			t.Fatal("DiscoverPrismProjects must reject symlinked data.db-wal")
+		}
+		if _, err := ImportPrismPortable(walDir, &PrismPortableDump{Version: 1}, nil, ConflictOverwrite, base); err == nil {
+			t.Fatal("ImportPrismPortable must reject symlinked data.db-wal")
+		}
+		if err := ImportPrismFull(walDir, filepath.Join(realDir, "data.db"), "", ConflictOverwrite, base); err == nil {
+			t.Fatal("ImportPrismFull must reject symlinked data.db-wal")
+		}
+		_ = os.Remove(filepath.Join(walDir, "data.db-wal"))
+		if err := os.Symlink(outsideTarget, filepath.Join(walDir, "data.db-shm")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ImportPrismPortable(walDir, &PrismPortableDump{Version: 1}, nil, ConflictOverwrite, base); err == nil {
+			t.Fatal("ImportPrismPortable must reject symlinked data.db-shm")
+		}
+	}
+
+	permEnv := testEnvForTempHome(t)
+	permPrism := filepath.Join(permEnv.HomeDir, ".prism-mcp")
+	dump := &PrismPortableDump{
+		Version:  1,
+		Projects: []string{"proj-sec"},
+		SessionLedger: []PrismLedgerRow{
+			{ID: "sec-1", Project: "proj-sec", ConversationID: "c1", UserID: "u1", Role: "global", Summary: "s"},
+		},
+		ConfigSettings: []PrismConfigSetting{
+			{Key: "k1", Value: "v1"},
+		},
+	}
+	if _, err := ImportPrismPortable(permPrism, dump, nil, ConflictOverwrite, permEnv); err != nil {
+		t.Fatalf("ImportPrismPortable failed: %v", err)
+	}
+	if runtime.GOOS != "windows" {
+		for _, name := range []string{"data.db", "prism-config.db", "data.db-wal", "data.db-shm"} {
+			p := filepath.Join(permPrism, name)
+			if fi, err := os.Lstat(p); err == nil {
+				if fi.Mode().Perm() != 0600 {
+					t.Errorf("%s mode = %04o, want 0600", name, fi.Mode().Perm())
+				}
+			}
+		}
+	}
+
+	for _, badProj := range []string{"../../.ssh", "proj\x00bad", "/abs/proj", `C:\evil`, `a\b`, "a/../b", ""} {
+		badDump := &PrismPortableDump{
+			Version: 1,
+			SessionLedger: []PrismLedgerRow{
+				{ID: "bad-1", Project: badProj, ConversationID: "c", UserID: "u", Role: "global", Summary: "x"},
+			},
+		}
+		if _, err := ImportPrismPortable(filepath.Join(t.TempDir(), "p"), badDump, nil, ConflictOverwrite, permEnv); err == nil {
+			t.Errorf("expected ImportPrismPortable to reject project name %q", badProj)
+		}
+	}
+
+	slashEnv := testEnvForTempHome(t)
+	slashPrism := filepath.Join(slashEnv.HomeDir, ".prism-mcp")
+	seedFullPrismDB(t, slashPrism, slashEnv)
+	db, err := sql.Open("sqlite", sqliteFileURI(filepath.Join(slashPrism, "data.db"), "_pragma=busy_timeout(5000)"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO session_ledger (id, project, conversation_id, user_id, role, summary) VALUES ('slash-1', 'owner/repo', 'c1', 'u1', 'global', 'slash project')`); err != nil {
+		t.Fatal(err)
+	}
+	_ = db.Close()
+
+	slashDump, slashMedia, err := ExportPrismPortable(slashPrism, nil, slashEnv)
+	if err != nil {
+		t.Fatalf("ExportPrismPortable with owner/repo failed: %v", err)
+	}
+	foundSlash := false
+	for _, r := range slashDump.SessionLedger {
+		if r.Project == "owner/repo" {
+			foundSlash = true
+		}
+	}
+	if !foundSlash {
+		t.Fatal("expected owner/repo row exported")
+	}
+	if len(slashMedia) == 0 {
+		t.Fatal("expected single-segment media files still exported alongside owner/repo")
+	}
+
+	onlySlashDump, onlySlashMedia, err := ExportPrismPortable(slashPrism, []string{"owner/repo"}, slashEnv)
+	if err != nil {
+		t.Fatalf("ExportPrismPortable filtered to owner/repo failed: %v", err)
+	}
+	if len(onlySlashDump.SessionLedger) != 1 || onlySlashDump.SessionLedger[0].Project != "owner/repo" {
+		t.Fatalf("unexpected filtered owner/repo dump: %+v", onlySlashDump.SessionLedger)
+	}
+	if len(onlySlashMedia) != 0 {
+		t.Fatalf("filtering to owner/repo must not leak other projects media, got %v", onlySlashMedia)
+	}
+}
+
+func TestPrismOlderSchemaMigrationAndSelectedProjectLinkIsolation(t *testing.T) {
+	dstEnv := testEnvForTempHome(t)
+	dstPrism := filepath.Join(dstEnv.HomeDir, ".prism-mcp")
+	if err := os.MkdirAll(dstPrism, 0700); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(dstPrism, "data.db")
+	db, err := sql.Open("sqlite", sqliteFileURI(dbPath, "_pragma=busy_timeout(5000)"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`
+		CREATE TABLE session_ledger (
+			id TEXT PRIMARY KEY,
+			project TEXT NOT NULL,
+			conversation_id TEXT NOT NULL DEFAULT '',
+			user_id TEXT NOT NULL DEFAULT 'default',
+			summary TEXT NOT NULL DEFAULT '',
+			decisions TEXT DEFAULT '[]',
+			keywords TEXT DEFAULT '[]',
+			created_at TEXT DEFAULT (datetime('now'))
+		);
+		CREATE TABLE semantic_knowledge (
+			id TEXT PRIMARY KEY,
+			project TEXT NOT NULL,
+			user_id TEXT NOT NULL DEFAULT '',
+			concept TEXT NOT NULL,
+			rule TEXT NOT NULL DEFAULT ''
+		);
+		INSERT INTO session_ledger (id, project, summary) VALUES ('old-1', 'proj-old', 'legacy row');
+		INSERT INTO semantic_knowledge (id, project, concept, rule) VALUES ('sk-old', 'proj-old', 'legacy-concept', 'legacy rule text');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	_ = db.Close()
+
+	dump := &PrismPortableDump{
+		Version:  1,
+		Projects: []string{"proj-new"},
+		SessionLedger: []PrismLedgerRow{
+			{ID: "new-1", Project: "proj-new", ConversationID: "c1", UserID: "u1", Role: "dev", Summary: "fresh row"},
+		},
+		SemanticKnowledge: []PrismSemanticKnowledgeRow{
+			{ID: "sk-new", Project: "proj-new", UserID: "u1", Concept: "c", Description: "desc"},
+		},
+	}
+	if _, err := ImportPrismPortable(dstPrism, dump, nil, ConflictMerge, dstEnv); err != nil {
+		t.Fatalf("ImportPrismPortable into older-schema DB failed: %v", err)
+	}
+
+	verifyDB, err := sql.Open("sqlite", sqliteFileURI(dbPath, "mode=ro"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer verifyDB.Close()
+	var oldDesc string
+	if err := verifyDB.QueryRow(`SELECT description FROM semantic_knowledge WHERE id = 'sk-old'`).Scan(&oldDesc); err != nil {
+		t.Fatalf("querying migrated description failed: %v", err)
+	}
+	if oldDesc != "legacy rule text" {
+		t.Fatalf("expected backfilled description from rule, got %q", oldDesc)
+	}
+	var newRole string
+	if err := verifyDB.QueryRow(`SELECT role FROM session_ledger WHERE id = 'new-1'`).Scan(&newRole); err != nil {
+		t.Fatalf("querying new row role failed: %v", err)
+	}
+	if newRole != "dev" {
+		t.Fatalf("got role %q, want dev", newRole)
+	}
+
+	isoEnv := testEnvForTempHome(t)
+	isoPrism := filepath.Join(isoEnv.HomeDir, ".prism-mcp")
+	seedFullPrismDB(t, isoPrism, isoEnv)
+
+	origStrength := 0.99
+	filteredDump := &PrismPortableDump{
+		Version:  1,
+		Projects: []string{"proj-a", "proj-b"},
+		SessionLedger: []PrismLedgerRow{
+			{ID: "led-a1", Project: "proj-a", ConversationID: "c1", UserID: "u1", Role: "global", Summary: "updated a1"},
+			{ID: "led-a2", Project: "proj-a", ConversationID: "c2", UserID: "u1", Role: "global", Summary: "updated a2"},
+			{ID: "led-b1", Project: "proj-b", ConversationID: "c3", UserID: "u1", Role: "global", Summary: "should not import"},
+		},
+		MemoryLinks: []PrismMemoryLinkRow{
+			{SourceID: "led-a1", TargetID: "led-a2", LinkType: "related_to", Strength: &origStrength},
+			{SourceID: "led-a1", TargetID: "led-b1", LinkType: "related_to", Strength: &origStrength},
+			{SourceID: "led-b1", TargetID: "led-b1", LinkType: "self_unselected", Strength: &origStrength},
+		},
+		MemoryAccessLog: []PrismMemoryAccessLogRow{
+			{EntryID: "led-a1", AccessedAt: "2026-02-01T00:00:00Z"},
+			{EntryID: "led-b1", AccessedAt: "2026-02-01T00:00:00Z"},
+		},
+	}
+	if _, err := ImportPrismPortable(isoPrism, filteredDump, []string{"proj-a"}, ConflictOverwrite, isoEnv); err != nil {
+		t.Fatalf("filtered ImportPrismPortable failed: %v", err)
+	}
+
+	isoDB, err := sql.Open("sqlite", sqliteFileURI(filepath.Join(isoPrism, "data.db"), "mode=ro"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer isoDB.Close()
+
+	var crossStrength float64
+	if err := isoDB.QueryRow(`SELECT strength FROM memory_links WHERE source_id='led-a1' AND target_id='led-b1'`).Scan(&crossStrength); err != nil {
+		t.Fatal(err)
+	}
+	if crossStrength != 0.5 {
+		t.Fatalf("unselected proj-b link was mutated: strength=%v, want 0.5", crossStrength)
+	}
+	var selfCnt int
+	if err := isoDB.QueryRow(`SELECT COUNT(*) FROM memory_links WHERE link_type='self_unselected'`).Scan(&selfCnt); err != nil {
+		t.Fatal(err)
+	}
+	if selfCnt != 0 {
+		t.Fatalf("unselected proj-b link was inserted: count=%d", selfCnt)
+	}
+	var bLogCnt int
+	if err := isoDB.QueryRow(`SELECT COUNT(*) FROM memory_access_log WHERE entry_id='led-b1'`).Scan(&bLogCnt); err != nil {
+		t.Fatal(err)
+	}
+	if bLogCnt != 1 {
+		t.Fatalf("unselected proj-b access log was mutated: count=%d, want 1", bLogCnt)
+	}
+}
+
+func TestPrismIDCollisionTimestampMergeNullDriftAndFullConfigMerge(t *testing.T) {
+	dstEnv := testEnvForTempHome(t)
+	dstPrism := filepath.Join(dstEnv.HomeDir, ".prism-mcp")
+	seedFullPrismDB(t, dstPrism, dstEnv)
+
+	otherSum := "proj-c handoff with colliding pk"
+	spaceTS := "2026-01-05 11:30:00"
+	newerSpaceTS := "2026-01-05 13:00:00"
+	emptyTS := ""
+	sumEmpty := "empty ts should not overwrite"
+	sumOlderSpace := "older space ts should not overwrite"
+	sumNewerSpace := "newer space ts should win"
+
+	collisionDump := &PrismPortableDump{
+		Version:  1,
+		Projects: []string{"proj-c", "proj-a"},
+		SessionHandoffs: []PrismHandoffRow{
+			{ID: "ho-a1", Project: "proj-c", UserID: "u1", Role: "global", LastSummary: &otherSum, Version: 9, UpdatedAt: &newerSpaceTS},
+			{ID: "ho-a1-e", Project: "proj-a", UserID: "u1", Role: "global", LastSummary: &sumEmpty, Version: 99, UpdatedAt: &emptyTS},
+			{ID: "ho-a1-o", Project: "proj-a", UserID: "u1", Role: "global", LastSummary: &sumOlderSpace, Version: 99, UpdatedAt: &spaceTS},
+		},
+		AgentRegistry: []PrismAgentRegistryRow{
+			{ID: "ag-a1", Project: "proj-c", UserID: "u1", Role: "impl", Status: "running", LastHeartbeat: &newerSpaceTS},
+			{ID: "ag-a1-e", Project: "proj-a", UserID: "u1", Role: "impl", Status: "stale", LastHeartbeat: &emptyTS},
+		},
+	}
+	if _, err := ImportPrismPortable(dstPrism, collisionDump, nil, ConflictMerge, dstEnv); err != nil {
+		t.Fatalf("collision/timestamp merge failed: %v", err)
+	}
+
+	db, err := sql.Open("sqlite", sqliteFileURI(filepath.Join(dstPrism, "data.db"), "mode=ro"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sumA, sumC, stA, stC string
+	if err := db.QueryRow(`SELECT last_summary FROM session_handoffs WHERE project='proj-a' AND user_id='u1' AND role='global'`).Scan(&sumA); err != nil {
+		t.Fatal(err)
+	}
+	if sumA != "handoff alpha v2" {
+		t.Fatalf("proj-a handoff clobbered or overwritten by empty/older space timestamp: got %q", sumA)
+	}
+	if err := db.QueryRow(`SELECT last_summary FROM session_handoffs WHERE project='proj-c' AND user_id='u1' AND role='global'`).Scan(&sumC); err != nil {
+		t.Fatal(err)
+	}
+	if sumC != otherSum {
+		t.Fatalf("proj-c handoff not inserted on PK collision: got %q", sumC)
+	}
+	if err := db.QueryRow(`SELECT status FROM agent_registry WHERE project='proj-a' AND user_id='u1' AND role='impl'`).Scan(&stA); err != nil {
+		t.Fatal(err)
+	}
+	if stA != "active" {
+		t.Fatalf("proj-a agent clobbered or overwritten by empty heartbeat: got %q", stA)
+	}
+	if err := db.QueryRow(`SELECT status FROM agent_registry WHERE project='proj-c' AND user_id='u1' AND role='impl'`).Scan(&stC); err != nil {
+		t.Fatal(err)
+	}
+	if stC != "running" {
+		t.Fatalf("proj-c agent not inserted on PK collision: got %q", stC)
+	}
+	_ = db.Close()
+
+	newerDump := &PrismPortableDump{
+		Version:  1,
+		Projects: []string{"proj-a"},
+		SessionHandoffs: []PrismHandoffRow{
+			{ID: "ho-a1-n", Project: "proj-a", UserID: "u1", Role: "global", LastSummary: &sumNewerSpace, Version: 1, UpdatedAt: &newerSpaceTS},
+		},
+	}
+	if _, err := ImportPrismPortable(dstPrism, newerDump, nil, ConflictMerge, dstEnv); err != nil {
+		t.Fatalf("newer space-format merge failed: %v", err)
+	}
+	db2, err := sql.Open("sqlite", sqliteFileURI(filepath.Join(dstPrism, "data.db"), "mode=ro"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db2.QueryRow(`SELECT last_summary FROM session_handoffs WHERE project='proj-a' AND user_id='u1' AND role='global'`).Scan(&sumA); err != nil {
+		t.Fatal(err)
+	}
+	_ = db2.Close()
+	if sumA != sumNewerSpace {
+		t.Fatalf("expected newer SQLite space timestamp to beat RFC3339 timestamp, got %q", sumA)
+	}
+
+	driftEnv := testEnvForTempHome(t)
+	driftPrism := filepath.Join(driftEnv.HomeDir, ".prism-mcp")
+	if err := os.MkdirAll(driftPrism, 0700); err != nil {
+		t.Fatal(err)
+	}
+	driftDB, err := sql.Open("sqlite", sqliteFileURI(filepath.Join(driftPrism, "data.db"), "_pragma=busy_timeout(5000)"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := driftDB.Exec(`
+		CREATE TABLE session_ledger (id TEXT PRIMARY KEY, project TEXT, conversation_id TEXT, user_id TEXT, role TEXT, summary TEXT);
+		CREATE TABLE sdm_state (project TEXT PRIMARY KEY, counters BLOB);
+		CREATE TABLE hdc_dictionary (concept_name TEXT PRIMARY KEY, vector BLOB);
+		INSERT INTO session_ledger VALUES ('d1', 'proj-drift', NULL, NULL, NULL, NULL);
+		INSERT INTO sdm_state VALUES ('proj-drift', NULL);
+		INSERT INTO hdc_dictionary VALUES ('c-null', NULL);
+	`); err != nil {
+		t.Fatal(err)
+	}
+	_ = driftDB.Close()
+
+	driftDump, _, err := ExportPrismPortable(driftPrism, nil, driftEnv)
+	if err != nil {
+		t.Fatalf("ExportPrismPortable on drifted nullable columns failed: %v", err)
+	}
+	driftDump.SDMState = append(driftDump.SDMState, PrismSDMStateRow{Project: "proj-nil-blob", Counters: nil})
+	driftDump.HDCDictionary = append(driftDump.HDCDictionary, PrismHDCDictionaryRow{ConceptName: "c-nil-in", Vector: nil})
+	driftTarget := filepath.Join(t.TempDir(), "drift-dst")
+	if _, err := ImportPrismPortable(driftTarget, driftDump, nil, ConflictOverwrite, driftEnv); err != nil {
+		t.Fatalf("ImportPrismPortable with drifted nulls and nil BLOBs failed: %v", err)
+	}
+
+	cfgOnlyEnv := testEnvForTempHome(t)
+	cfgOnlyPrism := filepath.Join(cfgOnlyEnv.HomeDir, ".prism-mcp")
+	if _, err := importPrismConfigSettings(cfgOnlyPrism, []PrismConfigSetting{{Key: "local_only", Value: "keep"}}, ConflictOverwrite, cfgOnlyEnv); err != nil {
+		t.Fatal(err)
+	}
+	stagedCfgDir := t.TempDir()
+	if _, err := importPrismConfigSettings(stagedCfgDir, []PrismConfigSetting{{Key: "incoming_key", Value: "added"}}, ConflictOverwrite, cfgOnlyEnv); err != nil {
+		t.Fatal(err)
+	}
+	if err := ImportPrismFull(cfgOnlyPrism, "", filepath.Join(stagedCfgDir, "prism-config.db"), ConflictMerge, cfgOnlyEnv); err != nil {
+		t.Fatalf("ImportPrismFull merge prism-config.db without data.db failed: %v", err)
+	}
+	cfgCheckDB, err := sql.Open("sqlite", sqliteFileURI(filepath.Join(cfgOnlyPrism, "prism-config.db"), "mode=ro"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cfgCheckDB.Close()
+	var vLocal, vInc string
+	if err := cfgCheckDB.QueryRow(`SELECT value FROM system_settings WHERE key='local_only'`).Scan(&vLocal); err != nil || vLocal != "keep" {
+		t.Fatalf("local_only config key lost during ImportPrismFull merge: val=%q err=%v", vLocal, err)
+	}
+	if err := cfgCheckDB.QueryRow(`SELECT value FROM system_settings WHERE key='incoming_key'`).Scan(&vInc); err != nil || vInc != "added" {
+		t.Fatalf("incoming_key config key not merged during ImportPrismFull: val=%q err=%v", vInc, err)
+	}
+}

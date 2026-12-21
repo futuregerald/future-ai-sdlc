@@ -65,6 +65,13 @@ func isHomeBoundaryByte(b byte) bool {
 	}
 }
 
+func isHomeLeadingDisallowedByte(b byte) bool {
+	return (b >= 'A' && b <= 'Z') ||
+		(b >= 'a' && b <= 'z') ||
+		(b >= '0' && b <= '9') ||
+		b == '_' || b == '.' || b == '-'
+}
+
 func homeCandidates(sourceHome, sourceOS string) []string {
 	clean := strings.TrimRight(sourceHome, `/\`)
 	if clean == "" {
@@ -118,12 +125,14 @@ func NormalizeHome(data []byte, sourceHome, sourceOS string) ([]byte, bool) {
 	i := 0
 	for i < len(s) {
 		matched := ""
-		for _, cand := range candidates {
-			if len(s)-i >= len(cand) && s[i:i+len(cand)] == cand {
-				end := i + len(cand)
-				if end == len(s) || isHomeBoundaryByte(s[end]) {
-					matched = cand
-					break
+		if i == 0 || !isHomeLeadingDisallowedByte(s[i-1]) {
+			for _, cand := range candidates {
+				if len(s)-i >= len(cand) && s[i:i+len(cand)] == cand {
+					end := i + len(cand)
+					if end == len(s) || isHomeBoundaryByte(s[end]) {
+						matched = cand
+						break
+					}
 				}
 			}
 		}

@@ -363,4 +363,108 @@ func TestRunApprovedHookSafety(t *testing.T) {
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatal("shell metacharacter executed — RunApprovedHook must not invoke a shell")
 	}
+
+	t.Setenv("SDLC_PASSWORD", "top-secret-password-should-not-leak")
+	envOut, err := RunApprovedHook(ctx, []string{"/usr/bin/env"}, nil, nil)
+	if err != nil {
+		t.Fatalf("RunApprovedHook /usr/bin/env failed: %v", err)
+	}
+	if strings.Contains(string(envOut), "SDLC_PASSWORD") || strings.Contains(string(envOut), "top-secret-password-should-not-leak") {
+		t.Fatalf("RunApprovedHook leaked SDLC_PASSWORD to subprocess env: %q", string(envOut))
+	}
+	envOut2, err := RunApprovedHook(ctx, []string{"/usr/bin/env"}, map[string]string{"SAFE_VAR": "ok", "SDLC_PASSWORD": "blocked"}, nil)
+	if err != nil {
+		t.Fatalf("RunApprovedHook /usr/bin/env with envVars failed: %v", err)
+	}
+	if strings.Contains(string(envOut2), "SDLC_PASSWORD") || !strings.Contains(string(envOut2), "SAFE_VAR=ok") {
+		t.Fatalf("unexpected filtered subprocess env: %q", string(envOut2))
+	}
+}
+
+func TestValidateFlowDefRejectsEscapingDetectAndDiscoversYml(t *testing.T) {
+	env := testEnvForTempHome(t)
+
+	badDetectCases := []struct {
+		name string
+		def  FlowDef
+	}{
+		{
+			name: "abs_outside_path",
+			def: FlowDef{
+				Version: 1,
+				ID:      "bad-detect-path",
+				Detect:  DetectRule{Paths: []string{"/etc/passwd"}},
+				Root:    "~/.ok",
+				Include: []string{"a.json"},
+			},
+		},
+		{
+			name: "dotdot_path",
+			def: FlowDef{
+				Version: 1,
+				ID:      "bad-detect-dotdot",
+				Detect:  DetectRule{Paths: []string{"~/../../etc/passwd"}},
+				Root:    "~/.ok",
+				Include: []string{"a.json"},
+			},
+		},
+		{
+			name: "outside_glob",
+			def: FlowDef{
+				Version: 1,
+				ID:      "bad-detect-glob",
+				Detect:  DetectRule{Globs: []string{"/etc/*.conf"}},
+				Root:    "~/.ok",
+				Include: []string{"a.json"},
+			},
+		},
+		{
+			name: "dotdot_glob",
+			def: FlowDef{
+				Version: 1,
+				ID:      "bad-detect-glob-dotdot",
+				Detect:  DetectRule{Globs: []string{"{{HOME}}/../outside/*"}},
+				Root:    "~/.ok",
+				Include: []string{"a.json"},
+			},
+		},
+	}
+	for _, tc := range badDetectCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := ValidateFlowDef(tc.def, env); err == nil {
+				t.Fatalf("expected ValidateFlowDef to reject %s", tc.name)
+			}
+		})
+	}
+
+	mustWriteTestFile(t, filepath.Join(env.FlowsDir(), "extra.yml"), `version: 1
+id: extra-yml
+name: Extra YML
+root: "~/.extra"
+include: ["a.txt"]
+`, 0600)
+	disc, err := Discover(env)
+	if err != nil {
+		t.Fatalf("Discover failed: %v", err)
+	}
+	foundYml := false
+	for _, df := range disc.Flows {
+		if df.Def.ID == FlowIDCustomFlows {
+			for _, f := range df.Files {
+				if f.ArchivePath == "flows/extra.yml" && f.TargetRel == "{{APP_STATE}}/flows/extra.yml" {
+					foundYml = true
+				}
+			}
+		}
+	}
+	if !foundYml {
+		t.Fatal("expected custom-flows to discover *.yml files")
+	}
+
+	if !isDirExcluded([]string{"**/__pycache__/**"}, "config/hooks/__pycache__") {
+		t.Fatal("expected isDirExcluded to prune **/ __pycache__ /** directories")
+	}
+	if isDirExcluded([]string{"**/__pycache__/**"}, "config/hooks") {
+		t.Fatal("did not expect non-matching dir config/hooks to be excluded")
+	}
 }

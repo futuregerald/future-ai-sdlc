@@ -379,3 +379,158 @@ func TestBundleHardeningRejections(t *testing.T) {
 		}
 	}
 }
+
+func TestBundleSizeCapsMultistreamAndVerifiedWrite(t *testing.T) {
+	tmp := t.TempDir()
+	password := []byte("cap-secret")
+
+	bombPath := filepath.Join(tmp, "bomb.sdlc-sync")
+	if _, err := CreateBundle(bombPath, password, testKDFParams(4096), Manifest{Version: ManifestVersion}, func(bw *BundleWriter) error {
+		if err := bw.WriteBytes("prism/portable/dump.json", make([]byte, 200), 0600); err != nil {
+			return err
+		}
+		if err := bw.WriteBytes("prism/full/prism-config.db", make([]byte, 200), 0600); err != nil {
+			return err
+		}
+		return bw.WriteBytes("prism/full/bomb.db", make([]byte, 200), 0600)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	brBomb, err := OpenBundle(bombPath, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer brBomb.Close()
+	if got := brBomb.maxBytesForEntry("prism/portable/dump.json"); got != MaxPortableDumpBytes {
+		t.Fatalf("dump.json cap = %d, want %d", got, MaxPortableDumpBytes)
+	}
+	if got := brBomb.maxBytesForEntry("prism/full/data.db"); got != MaxFullDBEntryBytes {
+		t.Fatalf("data.db cap = %d, want %d", got, MaxFullDBEntryBytes)
+	}
+	brBomb.SetMaxEntryBytes(100)
+	e1, err := brBomb.Next()
+	if err != nil || e1.ArchivePath != "prism/portable/dump.json" {
+		t.Fatalf("expected prism/portable/dump.json allowed above default cap, got entry=%v err=%v", e1, err)
+	}
+	if _, err := io.Copy(io.Discard, e1.Reader); err != nil {
+		t.Fatal(err)
+	}
+	e2, err := brBomb.Next()
+	if err != nil || e2.ArchivePath != "prism/full/prism-config.db" {
+		t.Fatalf("expected prism/full/prism-config.db allowed above default cap, got entry=%v err=%v", e2, err)
+	}
+	if _, err := io.Copy(io.Discard, e2.Reader); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := brBomb.Next(); err == nil {
+		t.Fatal("expected prism/full/bomb.db to be rejected by entry size cap")
+	}
+
+	multiPath := filepath.Join(tmp, "multistream.sdlc-sync")
+	mfBytes, _ := json.Marshal(Manifest{Version: ManifestVersion})
+	f, err := os.Create(multiPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ew, err := NewEncryptWriter(f, password, testKDFParams(4096))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gz1 := gzip.NewWriter(ew)
+	tw1 := tar.NewWriter(gz1)
+	if err := tw1.WriteHeader(&tar.Header{Name: ManifestArchivePath, Mode: 0600, Size: int64(len(mfBytes)), Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw1.Write(mfBytes); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw1.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz1.Close(); err != nil {
+		t.Fatal(err)
+	}
+	gz2 := gzip.NewWriter(ew)
+	if _, err := gz2.Write([]byte("second-gzip-member-payload")); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz2.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := ew.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	brMulti, err := OpenBundle(multiPath, password)
+	if err != nil {
+		t.Fatalf("OpenBundle multistream error: %v", err)
+	}
+	defer brMulti.Close()
+	if err := brMulti.VerifyEOF(); !errors.Is(err, ErrTrailingData) {
+		t.Fatalf("expected VerifyEOF to reject trailing multistream gzip member with ErrTrailingData, got: %v", err)
+	}
+
+	budgetPath := filepath.Join(tmp, "budget.sdlc-sync")
+	if _, err := CreateBundle(budgetPath, password, testKDFParams(4096), Manifest{Version: ManifestVersion}, func(bw *BundleWriter) error {
+		if err := bw.WriteBytes("files/antigravity/a.txt", make([]byte, 300), 0644); err != nil {
+			return err
+		}
+		if err := bw.WriteBytes("files/antigravity/b.txt", make([]byte, 300), 0644); err != nil {
+			return err
+		}
+		return bw.WriteBytes("files/antigravity/c.txt", make([]byte, 300), 0644)
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	brTotal, err := OpenBundle(budgetPath, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer brTotal.Close()
+	brTotal.SetMaxTotalBytes(500)
+	if err := brTotal.VerifyEOF(); err == nil {
+		t.Fatal("expected total decompressed bytes budget to reject archive")
+	}
+
+	brCount, err := OpenBundle(budgetPath, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer brCount.Close()
+	brCount.SetMaxEntries(2)
+	if err := brCount.VerifyEOF(); err == nil {
+		t.Fatal("expected entry count cap to reject archive")
+	}
+
+	liveFile := filepath.Join(tmp, "live.txt")
+	origData := []byte("original-data-1234")
+	if err := os.WriteFile(liveFile, origData, 0644); err != nil {
+		t.Fatal(err)
+	}
+	origSum := sha256Bytes(origData)
+	if err := os.WriteFile(liveFile, []byte("mutated!-data-1234"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	toctouOut := filepath.Join(tmp, "toctou.sdlc-sync")
+	if _, err := CreateBundle(toctouOut, password, testKDFParams(4096), Manifest{Version: ManifestVersion}, func(bw *BundleWriter) error {
+		return bw.WriteFileVerified("files/antigravity/live.txt", liveFile, int64(len(origData)), origSum, 0644)
+	}); err == nil {
+		t.Fatal("expected WriteFileVerified to fail fast when file content mutated mid-export")
+	}
+	if _, err := os.Stat(toctouOut); !os.IsNotExist(err) {
+		t.Fatal("failed CreateBundle must not leave output bundle behind")
+	}
+
+	if err := os.WriteFile(liveFile, []byte("original-data-1234-grew"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CreateBundle(toctouOut, password, testKDFParams(4096), Manifest{Version: ManifestVersion}, func(bw *BundleWriter) error {
+		return bw.WriteFileVerified("files/antigravity/live.txt", liveFile, int64(len(origData)), origSum, 0644)
+	}); err == nil {
+		t.Fatal("expected WriteFileVerified to fail fast when file grew mid-export")
+	}
+}

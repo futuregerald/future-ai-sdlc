@@ -166,4 +166,16 @@ func TestNormalizeAndExpandHome_CrossOSRoundTrips(t *testing.T) {
 			t.Errorf("ExpandHome modified binary data")
 		}
 	})
+
+	t.Run("leading_boundary_preserves_urls_and_volume_paths", func(t *testing.T) {
+		src := []byte(`{"url":"https://example.com/Users/alice/x","vol":"/Volumes/Backup/Users/alice/x","ok":"/Users/alice/x","env":"HOME=/Users/alice/y"}`)
+		norm, changed := NormalizeHome(src, "/Users/alice", "darwin")
+		if !changed {
+			t.Fatal("expected change for standalone /Users/alice paths")
+		}
+		want := `{"url":"https://example.com/Users/alice/x","vol":"/Volumes/Backup/Users/alice/x","ok":"{{HOME}}/x","env":"HOME={{HOME}}/y"}`
+		if string(norm) != want {
+			t.Fatalf("norm = %s, want %s", norm, want)
+		}
+	})
 }

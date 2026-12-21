@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -29,8 +30,8 @@ func makeTestEnv(t *testing.T) platform.Env {
 	xdg := filepath.Join(home, ".xdg")
 	prism := filepath.Join(home, ".prism-mcp")
 	return platform.Env{
-		GOOS:                 "darwin",
-		GOARCH:               "arm64",
+		GOOS:                 runtime.GOOS,
+		GOARCH:               runtime.GOARCH,
 		HomeDir:              home,
 		XDGConfigHome:        xdg,
 		AppData:              xdg,

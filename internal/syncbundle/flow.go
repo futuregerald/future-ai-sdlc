@@ -285,7 +285,7 @@ func BuiltinFlows() []FlowDef {
 			Description: "User-defined declarative YAML flows stored in sdlc config directory",
 			Builtin:     true,
 			Root:        AppStatePlaceholder + "/flows",
-			Include:     []string{"*.yaml"},
+			Include:     []string{"*.yaml", "*.yml"},
 		},
 	}
 }
@@ -499,6 +499,63 @@ func resolveFlowRoot(rawRoot string, env platform.Env) (string, string, error) {
 	return resolved, placeholder, nil
 }
 
+func validateDetectPattern(raw string, env platform.Env) error {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return errors.New("detect path must not be empty")
+	}
+	if strings.ContainsRune(trimmed, '\x00') {
+		return fmt.Errorf("detect path %q contains nul byte", raw)
+	}
+	if pathHasDotDot(trimmed) {
+		return fmt.Errorf("detect path %q must not contain '..'", raw)
+	}
+	var resolved string
+	switch {
+	case trimmed == "~":
+		if env.HomeDir == "" {
+			return errors.New("empty home directory")
+		}
+		resolved = filepath.Clean(env.HomeDir)
+	case strings.HasPrefix(trimmed, "~/"):
+		if env.HomeDir == "" {
+			return errors.New("empty home directory")
+		}
+		resolved = filepath.Clean(filepath.Join(env.HomeDir, filepath.FromSlash(trimmed[2:])))
+	case trimmed == HomePlaceholder:
+		if env.HomeDir == "" {
+			return errors.New("empty home directory")
+		}
+		resolved = filepath.Clean(env.HomeDir)
+	case strings.HasPrefix(trimmed, HomePlaceholder+"/"):
+		if env.HomeDir == "" {
+			return errors.New("empty home directory")
+		}
+		resolved = filepath.Clean(filepath.Join(env.HomeDir, filepath.FromSlash(trimmed[len(HomePlaceholder)+1:])))
+	case trimmed == AppStatePlaceholder:
+		appState := env.AppStateDir()
+		if appState == "" {
+			return errors.New("empty app state directory")
+		}
+		resolved = filepath.Clean(appState)
+	case strings.HasPrefix(trimmed, AppStatePlaceholder+"/"):
+		appState := env.AppStateDir()
+		if appState == "" {
+			return errors.New("empty app state directory")
+		}
+		resolved = filepath.Clean(filepath.Join(appState, filepath.FromSlash(trimmed[len(AppStatePlaceholder)+1:])))
+	default:
+		if !filepath.IsAbs(trimmed) {
+			return fmt.Errorf("detect path %q must start with '~', '%s', '%s', or be an absolute path inside home/app state", raw, HomePlaceholder, AppStatePlaceholder)
+		}
+		resolved = filepath.Clean(trimmed)
+	}
+	if !isWithinBaseDir(env.HomeDir, resolved) && !isWithinBaseDir(env.AppStateDir(), resolved) {
+		return fmt.Errorf("detect path %q resolves outside home and app state directories", raw)
+	}
+	return nil
+}
+
 func ValidateFlowDef(flow FlowDef, env platform.Env) (string, error) {
 	if flow.Version != 1 {
 		return "", fmt.Errorf("unsupported flow version %d (expected 1)", flow.Version)
@@ -508,6 +565,16 @@ func ValidateFlowDef(flow FlowDef, env platform.Env) (string, error) {
 	}
 	if !flow.Builtin && isReservedBuiltinFlowID(flow.ID) {
 		return "", fmt.Errorf("flow id %q collides with reserved built-in flow", flow.ID)
+	}
+	for _, p := range flow.Detect.Paths {
+		if err := validateDetectPattern(p, env); err != nil {
+			return "", fmt.Errorf("detect.paths: %w", err)
+		}
+	}
+	for _, p := range flow.Detect.Globs {
+		if err := validateDetectPattern(p, env); err != nil {
+			return "", fmt.Errorf("detect.globs: %w", err)
+		}
 	}
 	resolvedRoot := ""
 	if flow.Root != "" || len(flow.Include) > 0 || len(flow.OptIn) > 0 {
@@ -666,13 +733,25 @@ func RunApprovedHook(ctx context.Context, argv []string, envVars map[string]stri
 		expanded = append(expanded, val)
 	}
 	cmd := exec.CommandContext(ctx, argv[0], expanded...)
-	if len(envVars) > 0 {
-		envList := os.Environ()
-		for k, v := range envVars {
-			envList = append(envList, k+"="+v)
+	rawEnv := os.Environ()
+	envList := make([]string, 0, len(rawEnv)+len(envVars))
+	for _, entry := range rawEnv {
+		key := entry
+		if idx := strings.IndexByte(entry, '='); idx >= 0 {
+			key = entry[:idx]
 		}
-		cmd.Env = envList
+		if strings.EqualFold(key, "SDLC_PASSWORD") {
+			continue
+		}
+		envList = append(envList, entry)
 	}
+	for k, v := range envVars {
+		if strings.EqualFold(k, "SDLC_PASSWORD") {
+			continue
+		}
+		envList = append(envList, k+"="+v)
+	}
+	cmd.Env = envList
 	return cmd.CombinedOutput()
 }
 
@@ -770,7 +849,7 @@ func isDirExcluded(excludePatterns []string, relDir string) bool {
 		norm := normalizeGlobInput(pat)
 		if strings.HasSuffix(norm, "/**") {
 			prefix := strings.TrimSuffix(norm, "/**")
-			if relDir == prefix || strings.HasPrefix(relDir, prefix+"/") {
+			if relDir == prefix || strings.HasPrefix(relDir, prefix+"/") || MatchGlob(prefix, relDir) {
 				return true
 			}
 		}
@@ -843,31 +922,47 @@ func detectFlowRule(def FlowDef, env platform.Env, mcpSet map[string]bool) bool 
 
 func expandDetectPath(raw string, env platform.Env) string {
 	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" || pathHasDotDot(trimmed) {
+	if trimmed == "" || strings.ContainsRune(trimmed, '\x00') || pathHasDotDot(trimmed) {
 		return ""
 	}
+	var resolved string
 	switch {
 	case trimmed == "~":
-		return env.HomeDir
+		resolved = env.HomeDir
 	case strings.HasPrefix(trimmed, "~/"):
 		if env.HomeDir == "" {
 			return ""
 		}
-		return filepath.Join(env.HomeDir, filepath.FromSlash(trimmed[2:]))
+		resolved = filepath.Join(env.HomeDir, filepath.FromSlash(trimmed[2:]))
+	case trimmed == HomePlaceholder:
+		resolved = env.HomeDir
 	case strings.HasPrefix(trimmed, HomePlaceholder+"/"):
 		if env.HomeDir == "" {
 			return ""
 		}
-		return filepath.Join(env.HomeDir, filepath.FromSlash(trimmed[len(HomePlaceholder)+1:]))
+		resolved = filepath.Join(env.HomeDir, filepath.FromSlash(trimmed[len(HomePlaceholder)+1:]))
+	case trimmed == AppStatePlaceholder:
+		resolved = env.AppStateDir()
 	case strings.HasPrefix(trimmed, AppStatePlaceholder+"/"):
 		appState := env.AppStateDir()
 		if appState == "" {
 			return ""
 		}
-		return filepath.Join(appState, filepath.FromSlash(trimmed[len(AppStatePlaceholder)+1:]))
+		resolved = filepath.Join(appState, filepath.FromSlash(trimmed[len(AppStatePlaceholder)+1:]))
 	default:
-		return env.ExpandPath(trimmed, env.HomeDir)
+		if !filepath.IsAbs(trimmed) {
+			return ""
+		}
+		resolved = filepath.Clean(trimmed)
 	}
+	if resolved == "" {
+		return ""
+	}
+	resolved = filepath.Clean(resolved)
+	if !isWithinBaseDir(env.HomeDir, resolved) && !isWithinBaseDir(env.AppStateDir(), resolved) {
+		return ""
+	}
+	return resolved
 }
 
 func discoverFileFlow(def FlowDef, env platform.Env, mcpSet map[string]bool) (DiscoveredFlow, error) {
@@ -1067,7 +1162,7 @@ func discoverPrismFlow(def FlowDef, env platform.Env) (DiscoveredFlow, []PrismPr
 	if prismDir == "" {
 		return df, nil, false, false, 0, nil
 	}
-	if err := backup.RejectSymlinkInChain(prismDir); err != nil {
+	if err := rejectSymlinkDir(prismDir); err != nil {
 		return df, nil, false, false, 0, err
 	}
 	info, err := os.Lstat(prismDir)
@@ -1077,8 +1172,8 @@ func discoverPrismFlow(def FlowDef, env platform.Env) (DiscoveredFlow, []PrismPr
 		}
 		return df, nil, false, false, 0, err
 	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		return df, nil, false, false, 0, nil
+	if !info.IsDir() {
+		return df, nil, false, false, 0, fmt.Errorf("prism path %s is not a directory", prismDir)
 	}
 
 	var totalBytes int64

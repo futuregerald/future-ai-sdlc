@@ -2,7 +2,9 @@ package syncbundle
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/futuregerald/future-ai-sdlc/internal/backup"
 	"github.com/futuregerald/future-ai-sdlc/internal/platform"
@@ -253,12 +256,184 @@ func validatePrismProjectName(name string) error {
 	if strings.ContainsRune(name, '\x00') || strings.Contains(name, "/") || strings.Contains(name, `\`) || strings.Contains(name, "..") {
 		return fmt.Errorf("invalid prism project name %q", name)
 	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("invalid prism project name %q", name)
+		}
+	}
+	return nil
+}
+
+func validatePrismDBProjectName(name string) error {
+	if name == "" || name == "." || name == ".." {
+		return fmt.Errorf("invalid prism project name %q", name)
+	}
+	if strings.HasPrefix(name, "/") || strings.HasSuffix(name, "/") || strings.Contains(name, `\`) {
+		return fmt.Errorf("invalid prism project name %q", name)
+	}
+	if len(name) >= 2 && name[1] == ':' && ((name[0] >= 'A' && name[0] <= 'Z') || (name[0] >= 'a' && name[0] <= 'z')) {
+		return fmt.Errorf("invalid prism project name %q", name)
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("invalid prism project name %q", name)
+		}
+	}
+	for _, seg := range strings.Split(name, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return fmt.Errorf("invalid prism project name %q", name)
+		}
+	}
+	return nil
+}
+
+func validatePrismDumpProjects(dump *PrismPortableDump) error {
+	for _, p := range dump.Projects {
+		if err := validatePrismDBProjectName(p); err != nil {
+			return err
+		}
+	}
+	for _, r := range dump.SessionLedger {
+		if err := validatePrismDBProjectName(r.Project); err != nil {
+			return err
+		}
+	}
+	for _, r := range dump.SessionHandoffs {
+		if err := validatePrismDBProjectName(r.Project); err != nil {
+			return err
+		}
+	}
+	for _, r := range dump.SessionHandoffHistory {
+		if err := validatePrismDBProjectName(r.Project); err != nil {
+			return err
+		}
+	}
+	for _, r := range dump.SemanticKnowledge {
+		if err := validatePrismDBProjectName(r.Project); err != nil {
+			return err
+		}
+	}
+	for _, r := range dump.SDMState {
+		if err := validatePrismDBProjectName(r.Project); err != nil {
+			return err
+		}
+	}
+	for _, r := range dump.AgentRegistry {
+		if err := validatePrismDBProjectName(r.Project); err != nil {
+			return err
+		}
+	}
+	for _, r := range dump.DarkFactoryPipelines {
+		if err := validatePrismDBProjectName(r.Project); err != nil {
+			return err
+		}
+	}
+	for _, r := range dump.VerificationHarnesses {
+		if err := validatePrismDBProjectName(r.Project); err != nil {
+			return err
+		}
+	}
+	for _, r := range dump.VerificationRuns {
+		if err := validatePrismDBProjectName(r.Project); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func rejectSymlinkDir(dir string) error {
+	if dir == "" {
+		return nil
+	}
+	if err := backup.RejectSymlinkInChain(dir); err != nil {
+		return err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("refusing symlinked directory %s", dir)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("path %s is not a directory", dir)
+	}
+	return nil
+}
+
+func rejectSymlinkDBFiles(dbPath string) error {
+	if err := backup.RejectSymlinkInChain(dbPath); err != nil {
+		return err
+	}
+	for _, p := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
+		if fi, err := os.Lstat(p); err == nil {
+			if fi.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("refusing symlinked sqlite file %s", p)
+			}
+			if fi.IsDir() {
+				return fmt.Errorf("refusing directory at sqlite path %s", p)
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+func ensureSecureDBFile(dbPath string) (bool, error) {
+	if err := rejectSymlinkDBFiles(dbPath); err != nil {
+		return false, err
+	}
+	if fi, err := os.Lstat(dbPath); err == nil {
+		if !fi.Mode().IsRegular() {
+			return false, fmt.Errorf("refusing non-regular sqlite file %s", dbPath)
+		}
+		return true, nil
+	} else if !os.IsNotExist(err) {
+		return false, err
+	}
+	f, err := os.OpenFile(dbPath, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err != nil {
+		if os.IsExist(err) {
+			if err := rejectSymlinkDBFiles(dbPath); err != nil {
+				return false, err
+			}
+			return true, nil
+		}
+		return false, err
+	}
+	if err := f.Close(); err != nil {
+		return false, err
+	}
+	if err := os.Chmod(dbPath, 0600); err != nil {
+		return false, err
+	}
+	return false, nil
+}
+
+func chmodSQLiteFiles0600(dbPath string) error {
+	if fi, err := os.Lstat(dbPath); err == nil && fi.Mode().IsRegular() {
+		if err := os.Chmod(dbPath, 0600); err != nil {
+			return err
+		}
+	}
+	for _, sidecar := range []string{dbPath + "-wal", dbPath + "-shm"} {
+		if fi, err := os.Lstat(sidecar); err == nil && fi.Mode().IsRegular() {
+			_ = os.Chmod(sidecar, 0600)
+		}
+	}
 	return nil
 }
 
 func CheckPrismDaemonActive(prismDir string) error {
 	if prismDir == "" {
 		return nil
+	}
+	if err := rejectSymlinkDir(prismDir); err != nil {
+		return err
 	}
 	if err := probePrismSocket(filepath.Join(prismDir, "prismd.sock")); err != nil {
 		return err
@@ -283,6 +458,9 @@ func CheckPrismDaemonActive(prismDir string) error {
 	}
 
 	dataDBPath := filepath.Join(prismDir, "data.db")
+	if err := rejectSymlinkDBFiles(dataDBPath); err != nil {
+		return err
+	}
 	if info, err := os.Lstat(dataDBPath); err == nil && info.Mode().IsRegular() {
 		db, err := sql.Open("sqlite", sqliteFileURI(dataDBPath, "_pragma=busy_timeout(500)"))
 		if err != nil {
@@ -348,9 +526,48 @@ func sqliteTableColumns(db *sql.DB, table string) (map[string]bool, error) {
 	return cols, rows.Err()
 }
 
+func sqliteTableExistsTx(tx *sql.Tx, name string) (bool, error) {
+	var found int
+	err := tx.QueryRow("SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?", name).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func sqliteTableColumnsTx(tx *sql.Tx, table string) (map[string]bool, error) {
+	rows, err := tx.Query("PRAGMA table_info(" + table + ")")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	cols := make(map[string]bool)
+	for rows.Next() {
+		var cid int
+		var name, colType string
+		var notNull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
+			return nil, err
+		}
+		cols[name] = true
+	}
+	return cols, rows.Err()
+}
+
 func colExpr(cols map[string]bool, name string, fallback string) string {
 	if cols[name] {
 		return name
+	}
+	return fallback
+}
+
+func colExprNotNull(cols map[string]bool, name string, fallback string) string {
+	if cols[name] {
+		return "COALESCE(" + name + ", " + fallback + ")"
 	}
 	return fallback
 }
@@ -369,7 +586,7 @@ func DiscoverPrismProjects(prismDir string) ([]PrismProjectInfo, error) {
 	if prismDir == "" {
 		return nil, nil
 	}
-	if err := backup.RejectSymlinkInChain(prismDir); err != nil {
+	if err := rejectSymlinkDir(prismDir); err != nil {
 		return nil, err
 	}
 	projects := make(map[string]*PrismProjectInfo)
@@ -386,6 +603,9 @@ func DiscoverPrismProjects(prismDir string) ([]PrismProjectInfo, error) {
 	}
 
 	dataDBPath := filepath.Join(prismDir, "data.db")
+	if err := rejectSymlinkDBFiles(dataDBPath); err != nil {
+		return nil, err
+	}
 	if info, err := os.Lstat(dataDBPath); err == nil && info.Mode().IsRegular() {
 		db, err := sql.Open("sqlite", sqliteFileURI(dataDBPath, "mode=ro&_pragma=busy_timeout(5000)"))
 		if err != nil {
@@ -504,7 +724,7 @@ func DiscoverPrismProjects(prismDir string) ([]PrismProjectInfo, error) {
 }
 
 func ExportPrismPortable(prismDir string, projects []string, env platform.Env) (*PrismPortableDump, []string, error) {
-	if err := backup.RejectSymlinkInChain(prismDir); err != nil {
+	if err := rejectSymlinkDir(prismDir); err != nil {
 		return nil, nil, err
 	}
 	selected := make([]string, 0, len(projects))
@@ -522,7 +742,7 @@ func ExportPrismPortable(prismDir string, projects []string, env platform.Env) (
 		}
 	} else {
 		for _, p := range projects {
-			if err := validatePrismProjectName(p); err != nil {
+			if err := validatePrismDBProjectName(p); err != nil {
 				return nil, nil, err
 			}
 			if !seenProj[p] {
@@ -539,6 +759,9 @@ func ExportPrismPortable(prismDir string, projects []string, env platform.Env) (
 	}
 
 	dataDBPath := filepath.Join(prismDir, "data.db")
+	if err := rejectSymlinkDBFiles(dataDBPath); err != nil {
+		return nil, nil, err
+	}
 	if info, err := os.Lstat(dataDBPath); err == nil && info.Mode().IsRegular() {
 		db, err := sql.Open("sqlite", sqliteFileURI(dataDBPath, "mode=ro&_pragma=busy_timeout(5000)"))
 		if err != nil {
@@ -588,6 +811,9 @@ func ExportPrismPortable(prismDir string, projects []string, env platform.Env) (
 	}
 
 	cfgDBPath := filepath.Join(prismDir, "prism-config.db")
+	if err := rejectSymlinkDBFiles(cfgDBPath); err != nil {
+		return nil, nil, err
+	}
 	if info, err := os.Lstat(cfgDBPath); err == nil && info.Mode().IsRegular() {
 		if err := exportPrismConfigSettings(cfgDBPath, env, dump); err != nil {
 			return nil, nil, err
@@ -613,12 +839,12 @@ func exportLedgerRows(db *sql.DB, inClause string, args []any, dump *PrismPortab
 	}
 	query := fmt.Sprintf(
 		"SELECT %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s FROM session_ledger WHERE project IN %s ORDER BY id",
-		colExpr(cols, "id", "''"),
-		colExpr(cols, "project", "''"),
-		colExpr(cols, "conversation_id", "''"),
-		colExpr(cols, "user_id", "'default'"),
-		colExpr(cols, "role", "'global'"),
-		colExpr(cols, "summary", "''"),
+		colExprNotNull(cols, "id", "''"),
+		colExprNotNull(cols, "project", "''"),
+		colExprNotNull(cols, "conversation_id", "''"),
+		colExprNotNull(cols, "user_id", "'default'"),
+		colExprNotNull(cols, "role", "'global'"),
+		colExprNotNull(cols, "summary", "''"),
 		colExpr(cols, "title", "NULL"),
 		colExpr(cols, "agent_name", "NULL"),
 		colExpr(cols, "todos", "'[]'"),
@@ -674,17 +900,17 @@ func exportHandoffRows(db *sql.DB, inClause string, args []any, dump *PrismPorta
 	}
 	query := fmt.Sprintf(
 		"SELECT %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s FROM session_handoffs WHERE project IN %s ORDER BY id",
-		colExpr(cols, "id", "''"),
-		colExpr(cols, "project", "''"),
-		colExpr(cols, "user_id", "'default'"),
-		colExpr(cols, "role", "'global'"),
+		colExprNotNull(cols, "id", "''"),
+		colExprNotNull(cols, "project", "''"),
+		colExprNotNull(cols, "user_id", "'default'"),
+		colExprNotNull(cols, "role", "'global'"),
 		colExpr(cols, "last_summary", "NULL"),
 		colExpr(cols, "pending_todo", "'[]'"),
 		colExpr(cols, "active_decisions", "'[]'"),
 		colExpr(cols, "keywords", "'[]'"),
 		colExpr(cols, "key_context", "NULL"),
 		colExpr(cols, "active_branch", "NULL"),
-		colExpr(cols, "version", "1"),
+		colExprNotNull(cols, "version", "1"),
 		colExpr(cols, "metadata", "'{}'"),
 		colExpr(cols, "created_at", "NULL"),
 		colExpr(cols, "updated_at", "NULL"),
@@ -720,12 +946,12 @@ func exportHandoffHistoryRows(db *sql.DB, inClause string, args []any, dump *Pri
 	}
 	query := fmt.Sprintf(
 		"SELECT %s, %s, %s, %s, %s, %s, %s FROM session_handoffs_history WHERE project IN %s ORDER BY id",
-		colExpr(cols, "id", "''"),
-		colExpr(cols, "project", "''"),
-		colExpr(cols, "user_id", "'default'"),
-		colExpr(cols, "version", "1"),
-		colExpr(cols, "snapshot", "'{}'"),
-		colExpr(cols, "branch", "'main'"),
+		colExprNotNull(cols, "id", "''"),
+		colExprNotNull(cols, "project", "''"),
+		colExprNotNull(cols, "user_id", "'default'"),
+		colExprNotNull(cols, "version", "1"),
+		colExprNotNull(cols, "snapshot", "'{}'"),
+		colExprNotNull(cols, "branch", "'main'"),
 		colExpr(cols, "created_at", "NULL"),
 		inClause,
 	)
@@ -753,16 +979,16 @@ func exportSemanticKnowledgeRows(db *sql.DB, inClause string, args []any, dump *
 	if err != nil {
 		return err
 	}
-	descExpr := colExpr(cols, "description", "''")
+	descExpr := colExprNotNull(cols, "description", "''")
 	if !cols["description"] && cols["rule"] {
-		descExpr = "rule"
+		descExpr = "COALESCE(rule, '')"
 	}
 	query := fmt.Sprintf(
 		"SELECT %s, %s, %s, %s, %s, %s, %s, %s, %s, %s FROM semantic_knowledge WHERE project IN %s ORDER BY id",
-		colExpr(cols, "id", "''"),
-		colExpr(cols, "project", "''"),
-		colExpr(cols, "user_id", "''"),
-		colExpr(cols, "concept", "''"),
+		colExprNotNull(cols, "id", "''"),
+		colExprNotNull(cols, "project", "''"),
+		colExprNotNull(cols, "user_id", "''"),
+		colExprNotNull(cols, "concept", "''"),
 		descExpr,
 		colExpr(cols, "confidence", "0.5"),
 		colExpr(cols, "instances", "1"),
@@ -797,8 +1023,8 @@ func exportSDMStateRows(db *sql.DB, inClause string, args []any, dump *PrismPort
 	}
 	query := fmt.Sprintf(
 		"SELECT %s, %s, %s, %s FROM sdm_state WHERE project IN %s ORDER BY project",
-		colExpr(cols, "project", "''"),
-		colExpr(cols, "counters", "X''"),
+		colExprNotNull(cols, "project", "''"),
+		colExprNotNull(cols, "counters", "X''"),
 		colExpr(cols, "updated_at", "NULL"),
 		colExpr(cols, "address_version", "1"),
 		inClause,
@@ -812,6 +1038,9 @@ func exportSDMStateRows(db *sql.DB, inClause string, args []any, dump *PrismPort
 		var r PrismSDMStateRow
 		if err := rows.Scan(&r.Project, &r.Counters, &r.UpdatedAt, &r.AddressVersion); err != nil {
 			return err
+		}
+		if r.Counters == nil {
+			r.Counters = []byte{}
 		}
 		dump.SDMState = append(dump.SDMState, r)
 	}
@@ -829,12 +1058,12 @@ func exportAgentRegistryRows(db *sql.DB, inClause string, args []any, dump *Pris
 	}
 	query := fmt.Sprintf(
 		"SELECT %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s FROM agent_registry WHERE project IN %s ORDER BY id",
-		colExpr(cols, "id", "''"),
-		colExpr(cols, "project", "''"),
-		colExpr(cols, "user_id", "'default'"),
-		colExpr(cols, "role", "''"),
+		colExprNotNull(cols, "id", "''"),
+		colExprNotNull(cols, "project", "''"),
+		colExprNotNull(cols, "user_id", "'default'"),
+		colExprNotNull(cols, "role", "''"),
 		colExpr(cols, "agent_name", "NULL"),
-		colExpr(cols, "status", "'active'"),
+		colExprNotNull(cols, "status", "'active'"),
 		colExpr(cols, "current_task", "NULL"),
 		colExpr(cols, "last_heartbeat", "NULL"),
 		colExpr(cols, "created_at", "NULL"),
@@ -874,16 +1103,16 @@ func exportPipelineRows(db *sql.DB, inClause string, args []any, dump *PrismPort
 	}
 	query := fmt.Sprintf(
 		"SELECT %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s FROM dark_factory_pipelines WHERE project IN %s ORDER BY id",
-		colExpr(cols, "id", "''"),
-		colExpr(cols, "project", "''"),
-		colExpr(cols, "user_id", "'default'"),
-		colExpr(cols, "status", "''"),
-		colExpr(cols, "current_step", "''"),
-		colExpr(cols, "iteration", "0"),
+		colExprNotNull(cols, "id", "''"),
+		colExprNotNull(cols, "project", "''"),
+		colExprNotNull(cols, "user_id", "'default'"),
+		colExprNotNull(cols, "status", "''"),
+		colExprNotNull(cols, "current_step", "''"),
+		colExprNotNull(cols, "iteration", "0"),
 		colExpr(cols, "eval_revisions", "0"),
-		colExpr(cols, "started_at", "''"),
-		colExpr(cols, "updated_at", "''"),
-		colExpr(cols, "spec", "''"),
+		colExprNotNull(cols, "started_at", "''"),
+		colExprNotNull(cols, "updated_at", "''"),
+		colExprNotNull(cols, "spec", "''"),
 		colExpr(cols, "error", "NULL"),
 		colExpr(cols, "last_heartbeat", "NULL"),
 		colExpr(cols, "contract_payload", "NULL"),
@@ -914,7 +1143,6 @@ func exportVerificationRows(db *sql.DB, inClause string, args []any, dump *Prism
 	if err != nil {
 		return err
 	}
-	referencedRubrics := make(map[string]bool)
 	if runsExist {
 		cols, err := sqliteTableColumns(db, "verification_runs")
 		if err != nil {
@@ -922,20 +1150,20 @@ func exportVerificationRows(db *sql.DB, inClause string, args []any, dump *Prism
 		}
 		query := fmt.Sprintf(
 			"SELECT %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s FROM verification_runs WHERE project IN %s ORDER BY id",
-			colExpr(cols, "id", "''"),
-			colExpr(cols, "rubric_hash", "''"),
-			colExpr(cols, "project", "''"),
-			colExpr(cols, "conversation_id", "''"),
-			colExpr(cols, "run_at", "''"),
-			colExpr(cols, "passed", "0"),
-			colExpr(cols, "pass_rate", "0.0"),
-			colExpr(cols, "critical_failures", "0"),
-			colExpr(cols, "coverage_score", "0.0"),
-			colExpr(cols, "result_json", "'{}'"),
-			colExpr(cols, "gate_action", "''"),
+			colExprNotNull(cols, "id", "''"),
+			colExprNotNull(cols, "rubric_hash", "''"),
+			colExprNotNull(cols, "project", "''"),
+			colExprNotNull(cols, "conversation_id", "''"),
+			colExprNotNull(cols, "run_at", "''"),
+			colExprNotNull(cols, "passed", "0"),
+			colExprNotNull(cols, "pass_rate", "0.0"),
+			colExprNotNull(cols, "critical_failures", "0"),
+			colExprNotNull(cols, "coverage_score", "0.0"),
+			colExprNotNull(cols, "result_json", "'{}'"),
+			colExprNotNull(cols, "gate_action", "''"),
 			colExpr(cols, "gate_override", "NULL"),
 			colExpr(cols, "override_reason", "NULL"),
-			colExpr(cols, "user_id", "'default'"),
+			colExprNotNull(cols, "user_id", "'default'"),
 			inClause,
 		)
 		rows, err := db.Query(query, args...)
@@ -951,9 +1179,6 @@ func exportVerificationRows(db *sql.DB, inClause string, args []any, dump *Prism
 			); err != nil {
 				_ = rows.Close()
 				return err
-			}
-			if r.RubricHash != "" {
-				referencedRubrics[r.RubricHash] = true
 			}
 			dump.VerificationRuns = append(dump.VerificationRuns, r)
 		}
@@ -974,26 +1199,20 @@ func exportVerificationRows(db *sql.DB, inClause string, args []any, dump *Prism
 	}
 	whereClause := "project IN " + inClause
 	queryArgs := append([]any(nil), args...)
-	if len(referencedRubrics) > 0 {
-		rubricList := make([]string, 0, len(referencedRubrics))
-		for h := range referencedRubrics {
-			rubricList = append(rubricList, h)
-		}
-		sort.Strings(rubricList)
-		rubricIn, rubricArgs := makeInClause(rubricList)
-		whereClause = whereClause + " OR rubric_hash IN " + rubricIn
-		queryArgs = append(queryArgs, rubricArgs...)
+	if runsExist {
+		whereClause = whereClause + " OR rubric_hash IN (SELECT DISTINCT rubric_hash FROM verification_runs WHERE project IN " + inClause + " AND rubric_hash IS NOT NULL AND rubric_hash != '')"
+		queryArgs = append(queryArgs, args...)
 	}
 	hQuery := fmt.Sprintf(
 		"SELECT %s, %s, %s, %s, %s, %s, %s, %s FROM verification_harnesses WHERE %s ORDER BY rubric_hash",
-		colExpr(hCols, "rubric_hash", "''"),
-		colExpr(hCols, "project", "''"),
-		colExpr(hCols, "conversation_id", "''"),
-		colExpr(hCols, "created_at", "''"),
-		colExpr(hCols, "min_pass_rate", "0.0"),
-		colExpr(hCols, "tests", "'[]'"),
+		colExprNotNull(hCols, "rubric_hash", "''"),
+		colExprNotNull(hCols, "project", "''"),
+		colExprNotNull(hCols, "conversation_id", "''"),
+		colExprNotNull(hCols, "created_at", "''"),
+		colExprNotNull(hCols, "min_pass_rate", "0.0"),
+		colExprNotNull(hCols, "tests", "'[]'"),
 		colExpr(hCols, "metadata", "NULL"),
-		colExpr(hCols, "user_id", "'default'"),
+		colExprNotNull(hCols, "user_id", "'default'"),
 		whereClause,
 	)
 	hRows, err := db.Query(hQuery, queryArgs...)
@@ -1025,9 +1244,9 @@ func exportMemoryLinksRows(db *sql.DB, ledgerIDs map[string]bool, dump *PrismPor
 	}
 	query := fmt.Sprintf(
 		"SELECT %s, %s, %s, %s, %s, %s, %s FROM memory_links ORDER BY source_id, target_id, link_type",
-		colExpr(cols, "source_id", "''"),
-		colExpr(cols, "target_id", "''"),
-		colExpr(cols, "link_type", "''"),
+		colExprNotNull(cols, "source_id", "''"),
+		colExprNotNull(cols, "target_id", "''"),
+		colExprNotNull(cols, "link_type", "''"),
 		colExpr(cols, "strength", "1.0"),
 		colExpr(cols, "metadata", "NULL"),
 		colExpr(cols, "created_at", "NULL"),
@@ -1064,8 +1283,8 @@ func exportMemoryAccessLogRows(db *sql.DB, ledgerIDs map[string]bool, dump *Pris
 	}
 	query := fmt.Sprintf(
 		"SELECT %s, %s, %s FROM memory_access_log ORDER BY entry_id, accessed_at",
-		colExpr(cols, "entry_id", "''"),
-		colExpr(cols, "accessed_at", "''"),
+		colExprNotNull(cols, "entry_id", "''"),
+		colExprNotNull(cols, "accessed_at", "''"),
 		colExpr(cols, "context_hash", "NULL"),
 	)
 	rows, err := db.Query(query)
@@ -1096,8 +1315,8 @@ func exportHDCDictionaryRows(db *sql.DB, dump *PrismPortableDump) error {
 	}
 	query := fmt.Sprintf(
 		"SELECT %s, %s, %s FROM hdc_dictionary ORDER BY concept_name",
-		colExpr(cols, "concept_name", "''"),
-		colExpr(cols, "vector", "X''"),
+		colExprNotNull(cols, "concept_name", "''"),
+		colExprNotNull(cols, "vector", "X''"),
 		colExpr(cols, "prng_version", "1"),
 	)
 	rows, err := db.Query(query)
@@ -1110,12 +1329,18 @@ func exportHDCDictionaryRows(db *sql.DB, dump *PrismPortableDump) error {
 		if err := rows.Scan(&r.ConceptName, &r.Vector, &r.PRNGVersion); err != nil {
 			return err
 		}
+		if r.Vector == nil {
+			r.Vector = []byte{}
+		}
 		dump.HDCDictionary = append(dump.HDCDictionary, r)
 	}
 	return rows.Err()
 }
 
 func exportPrismConfigSettings(cfgDBPath string, env platform.Env, dump *PrismPortableDump) error {
+	if err := rejectSymlinkDBFiles(cfgDBPath); err != nil {
+		return err
+	}
 	db, err := sql.Open("sqlite", sqliteFileURI(cfgDBPath, "mode=ro&_pragma=busy_timeout(5000)"))
 	if err != nil {
 		return fmt.Errorf("opening prism-config.db: %w", err)
@@ -1132,8 +1357,8 @@ func exportPrismConfigSettings(cfgDBPath string, env platform.Env, dump *PrismPo
 	}
 	query := fmt.Sprintf(
 		"SELECT %s, %s, %s FROM system_settings ORDER BY key",
-		colExpr(cols, "key", "''"),
-		colExpr(cols, "value", "''"),
+		colExprNotNull(cols, "key", "''"),
+		colExprNotNull(cols, "value", "''"),
 		colExpr(cols, "updated_at", "NULL"),
 	)
 	rows, err := db.Query(query)
@@ -1170,10 +1395,11 @@ func collectPrismMediaFiles(prismDir string, projects []string) ([]string, error
 		return nil, nil
 	}
 
+	hasFilter := len(projects) > 0
 	filterSet := make(map[string]bool, len(projects))
 	for _, p := range projects {
-		if err := validatePrismProjectName(p); err != nil {
-			return nil, err
+		if validatePrismProjectName(p) != nil {
+			continue
 		}
 		filterSet[p] = true
 	}
@@ -1188,7 +1414,7 @@ func collectPrismMediaFiles(prismDir string, projects []string) ([]string, error
 		if validatePrismProjectName(projName) != nil {
 			continue
 		}
-		if len(filterSet) > 0 && !filterSet[projName] {
+		if hasFilter && !filterSet[projName] {
 			continue
 		}
 		projDir := filepath.Join(mediaDir, projName)
@@ -1228,14 +1454,22 @@ func collectPrismMediaFiles(prismDir string, projects []string) ([]string, error
 	return rels, nil
 }
 
+func isSQLiteBusyError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "sqlite_busy") || strings.Contains(msg, "database is locked") || strings.Contains(msg, "sqlite_locked")
+}
+
 func backupSQLiteOnline(srcPath, dstPath string) error {
-	if err := backup.RejectSymlinkInChain(srcPath); err != nil {
+	if err := rejectSymlinkDBFiles(srcPath); err != nil {
 		return err
 	}
-	if err := backup.RejectSymlinkInChain(dstPath); err != nil {
+	if _, err := ensureSecureDBFile(dstPath); err != nil {
 		return err
 	}
-	srcDB, err := sql.Open("sqlite", sqliteFileURI(srcPath, "_pragma=busy_timeout(5000)"))
+	srcDB, err := sql.Open("sqlite", sqliteFileURI(srcPath, "mode=ro&_pragma=busy_timeout(5000)"))
 	if err != nil {
 		return fmt.Errorf("opening source sqlite %s: %w", srcPath, err)
 	}
@@ -1264,11 +1498,18 @@ func backupSQLiteOnline(srcPath, dstPath string) error {
 				_ = b.Finish()
 			}
 		}()
+		busyRetries := 0
 		for {
-			more, stepErr := b.Step(-1)
+			more, stepErr := b.Step(256)
 			if stepErr != nil {
+				if isSQLiteBusyError(stepErr) && busyRetries < 500 {
+					busyRetries++
+					time.Sleep(10 * time.Millisecond)
+					continue
+				}
 				return stepErr
 			}
+			busyRetries = 0
 			if !more {
 				break
 			}
@@ -1279,17 +1520,14 @@ func backupSQLiteOnline(srcPath, dstPath string) error {
 	if err != nil {
 		return fmt.Errorf("online sqlite backup of %s: %w", srcPath, err)
 	}
-	if err := os.Chmod(dstPath, 0600); err != nil {
-		return err
-	}
-	return nil
+	return chmodSQLiteFiles0600(dstPath)
 }
 
 func ExportPrismFull(prismDir string, stagingDir string) (string, string, []string, error) {
-	if err := backup.RejectSymlinkInChain(prismDir); err != nil {
+	if err := rejectSymlinkDir(prismDir); err != nil {
 		return "", "", nil, err
 	}
-	if err := backup.RejectSymlinkInChain(stagingDir); err != nil {
+	if err := rejectSymlinkDir(stagingDir); err != nil {
 		return "", "", nil, err
 	}
 	if err := os.MkdirAll(stagingDir, 0700); err != nil {
@@ -1298,6 +1536,9 @@ func ExportPrismFull(prismDir string, stagingDir string) (string, string, []stri
 
 	var stagedDataDB, stagedConfigDB string
 	dataSrc := filepath.Join(prismDir, "data.db")
+	if err := rejectSymlinkDBFiles(dataSrc); err != nil {
+		return "", "", nil, err
+	}
 	if fi, err := os.Lstat(dataSrc); err == nil && fi.Mode().IsRegular() {
 		dst := filepath.Join(stagingDir, "data.db")
 		if err := backupSQLiteOnline(dataSrc, dst); err != nil {
@@ -1307,6 +1548,9 @@ func ExportPrismFull(prismDir string, stagingDir string) (string, string, []stri
 	}
 
 	cfgSrc := filepath.Join(prismDir, "prism-config.db")
+	if err := rejectSymlinkDBFiles(cfgSrc); err != nil {
+		return "", "", nil, err
+	}
 	if fi, err := os.Lstat(cfgSrc); err == nil && fi.Mode().IsRegular() {
 		dst := filepath.Join(stagingDir, "prism-config.db")
 		if err := backupSQLiteOnline(cfgSrc, dst); err != nil {
@@ -1322,7 +1566,7 @@ func ExportPrismFull(prismDir string, stagingDir string) (string, string, []stri
 	return stagedDataDB, stagedConfigDB, mediaRels, nil
 }
 
-const prismFullSchemaDDL = `
+const prismTablesDDL = `
 CREATE TABLE IF NOT EXISTS session_ledger (
   id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
   project TEXT NOT NULL,
@@ -1491,6 +1735,17 @@ CREATE TABLE IF NOT EXISTS hdc_dictionary (
   prng_version INTEGER DEFAULT 1
 );
 
+CREATE VIRTUAL TABLE IF NOT EXISTS ledger_fts USING fts5(
+  project,
+  summary,
+  decisions,
+  keywords,
+  content='session_ledger',
+  content_rowid='rowid'
+);
+`
+
+const prismIndexesAndTriggersDDL = `
 CREATE INDEX IF NOT EXISTS idx_ledger_project ON session_ledger(project);
 CREATE INDEX IF NOT EXISTS idx_ledger_user ON session_ledger(user_id);
 CREATE INDEX IF NOT EXISTS idx_ledger_created ON session_ledger(created_at);
@@ -1513,15 +1768,6 @@ CREATE INDEX IF NOT EXISTS idx_pipelines_status ON dark_factory_pipelines(user_i
 CREATE INDEX IF NOT EXISTS idx_verification_runs_project ON verification_runs(project, run_at DESC);
 CREATE INDEX IF NOT EXISTS idx_verification_runs_user ON verification_runs(user_id, project);
 
-CREATE VIRTUAL TABLE IF NOT EXISTS ledger_fts USING fts5(
-  project,
-  summary,
-  decisions,
-  keywords,
-  content='session_ledger',
-  content_rowid='rowid'
-);
-
 CREATE TRIGGER IF NOT EXISTS ledger_fts_insert AFTER INSERT ON session_ledger BEGIN
   INSERT INTO ledger_fts(rowid, project, summary, decisions, keywords)
   VALUES (new.rowid, new.project, new.summary, new.decisions, new.keywords);
@@ -1540,15 +1786,32 @@ CREATE TRIGGER IF NOT EXISTS ledger_fts_update AFTER UPDATE ON session_ledger BE
 END;
 `
 
-func ensurePrismTargetColumns(db *sql.DB) error {
+const prismFullSchemaDDL = prismTablesDDL + "\n" + prismIndexesAndTriggersDDL
+
+func ensurePrismTargetColumns(tx *sql.Tx) error {
 	alterChecks := []struct {
 		table string
 		col   string
 		ddl   string
 	}{
+		{"session_ledger", "conversation_id", "ALTER TABLE session_ledger ADD COLUMN conversation_id TEXT NOT NULL DEFAULT ''"},
+		{"session_ledger", "user_id", "ALTER TABLE session_ledger ADD COLUMN user_id TEXT NOT NULL DEFAULT 'default'"},
+		{"session_ledger", "role", "ALTER TABLE session_ledger ADD COLUMN role TEXT NOT NULL DEFAULT 'global'"},
+		{"session_ledger", "summary", "ALTER TABLE session_ledger ADD COLUMN summary TEXT NOT NULL DEFAULT ''"},
+		{"session_ledger", "title", "ALTER TABLE session_ledger ADD COLUMN title TEXT DEFAULT NULL"},
+		{"session_ledger", "agent_name", "ALTER TABLE session_ledger ADD COLUMN agent_name TEXT DEFAULT NULL"},
+		{"session_ledger", "todos", "ALTER TABLE session_ledger ADD COLUMN todos TEXT DEFAULT '[]'"},
+		{"session_ledger", "files_changed", "ALTER TABLE session_ledger ADD COLUMN files_changed TEXT DEFAULT '[]'"},
+		{"session_ledger", "decisions", "ALTER TABLE session_ledger ADD COLUMN decisions TEXT DEFAULT '[]'"},
+		{"session_ledger", "keywords", "ALTER TABLE session_ledger ADD COLUMN keywords TEXT DEFAULT '[]'"},
+		{"session_ledger", "embedding", "ALTER TABLE session_ledger ADD COLUMN embedding F32_BLOB(768)"},
+		{"session_ledger", "is_rollup", "ALTER TABLE session_ledger ADD COLUMN is_rollup INTEGER DEFAULT 0"},
+		{"session_ledger", "rollup_count", "ALTER TABLE session_ledger ADD COLUMN rollup_count INTEGER DEFAULT 0"},
+		{"session_ledger", "archived_at", "ALTER TABLE session_ledger ADD COLUMN archived_at TEXT DEFAULT NULL"},
+		{"session_ledger", "session_date", "ALTER TABLE session_ledger ADD COLUMN session_date TEXT DEFAULT NULL"},
+		{"session_ledger", "created_at", "ALTER TABLE session_ledger ADD COLUMN created_at TEXT DEFAULT NULL"},
 		{"session_ledger", "deleted_at", "ALTER TABLE session_ledger ADD COLUMN deleted_at TEXT DEFAULT NULL"},
 		{"session_ledger", "deleted_reason", "ALTER TABLE session_ledger ADD COLUMN deleted_reason TEXT DEFAULT NULL"},
-		{"session_ledger", "role", "ALTER TABLE session_ledger ADD COLUMN role TEXT NOT NULL DEFAULT 'global'"},
 		{"session_ledger", "event_type", "ALTER TABLE session_ledger ADD COLUMN event_type TEXT DEFAULT 'session'"},
 		{"session_ledger", "confidence_score", "ALTER TABLE session_ledger ADD COLUMN confidence_score INTEGER DEFAULT NULL"},
 		{"session_ledger", "importance", "ALTER TABLE session_ledger ADD COLUMN importance INTEGER DEFAULT 0"},
@@ -1556,43 +1819,83 @@ func ensurePrismTargetColumns(db *sql.DB) error {
 		{"session_ledger", "embedding_format", "ALTER TABLE session_ledger ADD COLUMN embedding_format TEXT DEFAULT NULL"},
 		{"session_ledger", "embedding_turbo_radius", "ALTER TABLE session_ledger ADD COLUMN embedding_turbo_radius REAL DEFAULT NULL"},
 		{"session_ledger", "last_accessed_at", "ALTER TABLE session_ledger ADD COLUMN last_accessed_at TEXT DEFAULT NULL"},
+		{"session_handoffs", "user_id", "ALTER TABLE session_handoffs ADD COLUMN user_id TEXT NOT NULL DEFAULT 'default'"},
 		{"session_handoffs", "role", "ALTER TABLE session_handoffs ADD COLUMN role TEXT NOT NULL DEFAULT 'global'"},
+		{"session_handoffs", "last_summary", "ALTER TABLE session_handoffs ADD COLUMN last_summary TEXT DEFAULT NULL"},
+		{"session_handoffs", "pending_todo", "ALTER TABLE session_handoffs ADD COLUMN pending_todo TEXT DEFAULT '[]'"},
+		{"session_handoffs", "active_decisions", "ALTER TABLE session_handoffs ADD COLUMN active_decisions TEXT DEFAULT '[]'"},
+		{"session_handoffs", "keywords", "ALTER TABLE session_handoffs ADD COLUMN keywords TEXT DEFAULT '[]'"},
+		{"session_handoffs", "key_context", "ALTER TABLE session_handoffs ADD COLUMN key_context TEXT DEFAULT NULL"},
+		{"session_handoffs", "active_branch", "ALTER TABLE session_handoffs ADD COLUMN active_branch TEXT DEFAULT NULL"},
+		{"session_handoffs", "version", "ALTER TABLE session_handoffs ADD COLUMN version INTEGER NOT NULL DEFAULT 1"},
+		{"session_handoffs", "metadata", "ALTER TABLE session_handoffs ADD COLUMN metadata TEXT DEFAULT '{}'"},
+		{"session_handoffs", "created_at", "ALTER TABLE session_handoffs ADD COLUMN created_at TEXT DEFAULT NULL"},
+		{"session_handoffs", "updated_at", "ALTER TABLE session_handoffs ADD COLUMN updated_at TEXT DEFAULT NULL"},
+		{"session_handoffs_history", "branch", "ALTER TABLE session_handoffs_history ADD COLUMN branch TEXT NOT NULL DEFAULT 'main'"},
+		{"session_handoffs_history", "created_at", "ALTER TABLE session_handoffs_history ADD COLUMN created_at TEXT DEFAULT NULL"},
+		{"agent_registry", "user_id", "ALTER TABLE agent_registry ADD COLUMN user_id TEXT NOT NULL DEFAULT 'default'"},
+		{"agent_registry", "agent_name", "ALTER TABLE agent_registry ADD COLUMN agent_name TEXT DEFAULT NULL"},
+		{"agent_registry", "current_task", "ALTER TABLE agent_registry ADD COLUMN current_task TEXT DEFAULT NULL"},
+		{"agent_registry", "last_heartbeat", "ALTER TABLE agent_registry ADD COLUMN last_heartbeat TEXT DEFAULT NULL"},
+		{"agent_registry", "created_at", "ALTER TABLE agent_registry ADD COLUMN created_at TEXT DEFAULT NULL"},
 		{"agent_registry", "task_start_time", "ALTER TABLE agent_registry ADD COLUMN task_start_time TEXT DEFAULT NULL"},
 		{"agent_registry", "expected_duration_minutes", "ALTER TABLE agent_registry ADD COLUMN expected_duration_minutes INTEGER DEFAULT NULL"},
 		{"agent_registry", "task_hash", "ALTER TABLE agent_registry ADD COLUMN task_hash TEXT DEFAULT NULL"},
 		{"agent_registry", "loop_count", "ALTER TABLE agent_registry ADD COLUMN loop_count INTEGER DEFAULT 0"},
+		{"sdm_state", "updated_at", "ALTER TABLE sdm_state ADD COLUMN updated_at TEXT DEFAULT NULL"},
 		{"sdm_state", "address_version", "ALTER TABLE sdm_state ADD COLUMN address_version INTEGER DEFAULT 1"},
 		{"hdc_dictionary", "prng_version", "ALTER TABLE hdc_dictionary ADD COLUMN prng_version INTEGER DEFAULT 1"},
+		{"semantic_knowledge", "user_id", "ALTER TABLE semantic_knowledge ADD COLUMN user_id TEXT NOT NULL DEFAULT ''"},
+		{"semantic_knowledge", "description", "ALTER TABLE semantic_knowledge ADD COLUMN description TEXT NOT NULL DEFAULT ''"},
+		{"semantic_knowledge", "confidence", "ALTER TABLE semantic_knowledge ADD COLUMN confidence REAL DEFAULT 0.5"},
 		{"semantic_knowledge", "instances", "ALTER TABLE semantic_knowledge ADD COLUMN instances INTEGER DEFAULT 1"},
 		{"semantic_knowledge", "related_entities", "ALTER TABLE semantic_knowledge ADD COLUMN related_entities TEXT DEFAULT '[]'"},
-		{"semantic_knowledge", "updated_at", "ALTER TABLE semantic_knowledge ADD COLUMN updated_at TEXT DEFAULT (datetime('now'))"},
+		{"semantic_knowledge", "created_at", "ALTER TABLE semantic_knowledge ADD COLUMN created_at TEXT DEFAULT NULL"},
+		{"semantic_knowledge", "updated_at", "ALTER TABLE semantic_knowledge ADD COLUMN updated_at TEXT DEFAULT NULL"},
+		{"dark_factory_pipelines", "user_id", "ALTER TABLE dark_factory_pipelines ADD COLUMN user_id TEXT NOT NULL DEFAULT 'default'"},
 		{"dark_factory_pipelines", "eval_revisions", "ALTER TABLE dark_factory_pipelines ADD COLUMN eval_revisions INTEGER DEFAULT 0"},
+		{"dark_factory_pipelines", "error", "ALTER TABLE dark_factory_pipelines ADD COLUMN error TEXT"},
+		{"dark_factory_pipelines", "last_heartbeat", "ALTER TABLE dark_factory_pipelines ADD COLUMN last_heartbeat TEXT"},
 		{"dark_factory_pipelines", "contract_payload", "ALTER TABLE dark_factory_pipelines ADD COLUMN contract_payload TEXT"},
 		{"dark_factory_pipelines", "notes", "ALTER TABLE dark_factory_pipelines ADD COLUMN notes TEXT"},
+		{"verification_harnesses", "metadata", "ALTER TABLE verification_harnesses ADD COLUMN metadata TEXT"},
 		{"verification_harnesses", "user_id", "ALTER TABLE verification_harnesses ADD COLUMN user_id TEXT NOT NULL DEFAULT 'default'"},
 		{"verification_runs", "gate_override", "ALTER TABLE verification_runs ADD COLUMN gate_override INTEGER"},
 		{"verification_runs", "override_reason", "ALTER TABLE verification_runs ADD COLUMN override_reason TEXT"},
 		{"verification_runs", "user_id", "ALTER TABLE verification_runs ADD COLUMN user_id TEXT NOT NULL DEFAULT 'default'"},
+		{"memory_links", "strength", "ALTER TABLE memory_links ADD COLUMN strength REAL DEFAULT 1.0"},
+		{"memory_links", "metadata", "ALTER TABLE memory_links ADD COLUMN metadata TEXT"},
+		{"memory_links", "created_at", "ALTER TABLE memory_links ADD COLUMN created_at TEXT DEFAULT NULL"},
+		{"memory_links", "last_traversed_at", "ALTER TABLE memory_links ADD COLUMN last_traversed_at TEXT DEFAULT NULL"},
+		{"memory_access_log", "context_hash", "ALTER TABLE memory_access_log ADD COLUMN context_hash TEXT DEFAULT NULL"},
 	}
 	colCache := make(map[string]map[string]bool)
 	for _, chk := range alterChecks {
 		cols, ok := colCache[chk.table]
 		if !ok {
-			exists, err := sqliteTableExists(db, chk.table)
-			if err != nil || !exists {
+			exists, err := sqliteTableExistsTx(tx, chk.table)
+			if err != nil {
+				return err
+			}
+			if !exists {
 				continue
 			}
-			cols, err = sqliteTableColumns(db, chk.table)
+			cols, err = sqliteTableColumnsTx(tx, chk.table)
 			if err != nil {
 				return err
 			}
 			colCache[chk.table] = cols
 		}
 		if !cols[chk.col] {
-			if _, err := db.Exec(chk.ddl); err != nil {
+			if _, err := tx.Exec(chk.ddl); err != nil {
 				return err
 			}
 			cols[chk.col] = true
+			if chk.table == "semantic_knowledge" && chk.col == "description" && cols["rule"] {
+				if _, err := tx.Exec("UPDATE semantic_knowledge SET description = rule WHERE description = '' AND rule IS NOT NULL"); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil
@@ -1618,16 +1921,16 @@ func ImportPrismPortable(prismDir string, dump *PrismPortableDump, selectedProje
 	if err != nil {
 		return nil, err
 	}
-	if err := backup.RejectSymlinkInChain(prismDir); err != nil {
+	if err := validatePrismDumpProjects(dump); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(prismDir, 0700); err != nil {
+	if err := rejectSymlinkDir(prismDir); err != nil {
 		return nil, err
 	}
 
 	projFilter := make(map[string]bool, len(selectedProjects))
 	for _, p := range selectedProjects {
-		if err := validatePrismProjectName(p); err != nil {
+		if err := validatePrismDBProjectName(p); err != nil {
 			return nil, err
 		}
 		projFilter[p] = true
@@ -1639,17 +1942,16 @@ func ImportPrismPortable(prismDir string, dump *PrismPortableDump, selectedProje
 		return projFilter[p]
 	}
 
+	if err := CheckPrismDaemonActive(prismDir); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(prismDir, 0700); err != nil {
+		return nil, err
+	}
+
 	dataDBPath := filepath.Join(prismDir, "data.db")
-	existed := false
-	if fi, err := os.Lstat(dataDBPath); err == nil {
-		if fi.Mode()&os.ModeSymlink != 0 || fi.IsDir() {
-			return nil, fmt.Errorf("refusing symlink or directory at %s", dataDBPath)
-		}
-		existed = true
-		if err := CheckPrismDaemonActive(prismDir); err != nil {
-			return nil, err
-		}
-	} else if !os.IsNotExist(err) {
+	existed, err := ensureSecureDBFile(dataDBPath)
+	if err != nil {
 		return nil, err
 	}
 
@@ -1666,19 +1968,6 @@ func ImportPrismPortable(prismDir string, dump *PrismPortableDump, selectedProje
 		}
 		if _, err := db.Exec("PRAGMA synchronous=FULL"); err != nil {
 			return nil, err
-		}
-		if _, err := db.Exec(prismFullSchemaDDL); err != nil {
-			return nil, fmt.Errorf("initializing prism schema: %w", err)
-		}
-		if err := os.Chmod(dataDBPath, 0600); err != nil {
-			return nil, err
-		}
-	} else {
-		if _, err := db.Exec(prismFullSchemaDDL); err != nil {
-			return nil, fmt.Errorf("ensuring prism tables: %w", err)
-		}
-		if err := ensurePrismTargetColumns(db); err != nil {
-			return nil, fmt.Errorf("ensuring prism columns: %w", err)
 		}
 	}
 
@@ -1711,14 +2000,26 @@ func ImportPrismPortable(prismDir string, dump *PrismPortableDump, selectedProje
 		}
 	}
 
+	if _, err := tx.Exec(prismTablesDDL); err != nil {
+		return nil, fmt.Errorf("ensuring prism tables: %w", err)
+	}
+	if err := ensurePrismTargetColumns(tx); err != nil {
+		return nil, fmt.Errorf("ensuring prism columns: %w", err)
+	}
+	if _, err := tx.Exec(prismIndexesAndTriggersDDL); err != nil {
+		return nil, fmt.Errorf("ensuring prism indexes and triggers: %w", err)
+	}
+
 	stats := &PrismImportStats{}
 	importedProjects := make(map[string]bool)
+	allowedLedgerIDs := make(map[string]bool)
 
 	for _, r := range dump.SessionLedger {
 		if !projectAllowed(r.Project) {
 			continue
 		}
 		importedProjects[r.Project] = true
+		allowedLedgerIDs[r.ID] = true
 		var stmt string
 		if mode == ConflictSkip {
 			stmt = `INSERT OR IGNORE INTO session_ledger (
@@ -1836,12 +2137,16 @@ func ImportPrismPortable(prismDir string, dump *PrismPortableDump, selectedProje
 			continue
 		}
 		importedProjects[r.Project] = true
+		counters := r.Counters
+		if counters == nil {
+			counters = []byte{}
+		}
 		stmt := `INSERT OR IGNORE INTO sdm_state (project, counters, updated_at, address_version) VALUES (?, ?, ?, ?)`
 		if mode != ConflictSkip {
 			stmt = `INSERT INTO sdm_state (project, counters, updated_at, address_version) VALUES (?, ?, ?, ?)
 			ON CONFLICT(project) DO UPDATE SET counters=excluded.counters, updated_at=excluded.updated_at, address_version=excluded.address_version`
 		}
-		res, err := tx.Exec(stmt, r.Project, r.Counters, r.UpdatedAt, r.AddressVersion)
+		res, err := tx.Exec(stmt, r.Project, counters, r.UpdatedAt, r.AddressVersion)
 		if err != nil {
 			return nil, fmt.Errorf("importing sdm_state %s: %w", r.Project, err)
 		}
@@ -1935,6 +2240,9 @@ func ImportPrismPortable(prismDir string, dump *PrismPortableDump, selectedProje
 	}
 
 	for _, link := range dump.MemoryLinks {
+		if len(projFilter) > 0 && (!allowedLedgerIDs[link.SourceID] || !allowedLedgerIDs[link.TargetID]) {
+			continue
+		}
 		if !ledgerIDExists(tx, link.SourceID) || !ledgerIDExists(tx, link.TargetID) {
 			continue
 		}
@@ -1953,6 +2261,9 @@ func ImportPrismPortable(prismDir string, dump *PrismPortableDump, selectedProje
 	}
 
 	for _, al := range dump.MemoryAccessLog {
+		if len(projFilter) > 0 && !allowedLedgerIDs[al.EntryID] {
+			continue
+		}
 		if !ledgerIDExists(tx, al.EntryID) {
 			continue
 		}
@@ -1980,12 +2291,16 @@ func ImportPrismPortable(prismDir string, dump *PrismPortableDump, selectedProje
 	}
 
 	for _, hdc := range dump.HDCDictionary {
+		vec := hdc.Vector
+		if vec == nil {
+			vec = []byte{}
+		}
 		stmt := `INSERT OR IGNORE INTO hdc_dictionary (concept_name, vector, prng_version) VALUES (?, ?, ?)`
 		if mode != ConflictSkip {
 			stmt = `INSERT INTO hdc_dictionary (concept_name, vector, prng_version) VALUES (?, ?, ?)
 			ON CONFLICT(concept_name) DO UPDATE SET vector=excluded.vector, prng_version=excluded.prng_version`
 		}
-		res, err := tx.Exec(stmt, hdc.ConceptName, hdc.Vector, hdc.PRNGVersion)
+		res, err := tx.Exec(stmt, hdc.ConceptName, vec, hdc.PRNGVersion)
 		if err != nil {
 			return nil, fmt.Errorf("importing hdc_dictionary %s: %w", hdc.ConceptName, err)
 		}
@@ -1998,6 +2313,9 @@ func ImportPrismPortable(prismDir string, dump *PrismPortableDump, selectedProje
 		return nil, fmt.Errorf("committing prism import: %w", err)
 	}
 	committed = true
+	if err := chmodSQLiteFiles0600(dataDBPath); err != nil {
+		return nil, err
+	}
 	stats.ProjectsImported = len(importedProjects)
 
 	if len(dump.ConfigSettings) > 0 {
@@ -2023,6 +2341,61 @@ func derefStr(p *string) string {
 	return *p
 }
 
+func parsePrismTimestamp(raw string) (time.Time, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return time.Time{}, false
+	}
+	layouts := []string{
+		time.RFC3339Nano,
+		time.RFC3339,
+		"2006-01-02 15:04:05.999999999",
+		"2006-01-02 15:04:05",
+		"2006-01-02T15:04:05.999999999",
+		"2006-01-02T15:04:05",
+	}
+	for _, layout := range layouts {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.UTC(), true
+		}
+	}
+	return time.Time{}, false
+}
+
+func comparePrismTimestamps(cur, inc string) int {
+	c := strings.TrimSpace(cur)
+	i := strings.TrimSpace(inc)
+	if c == "" && i == "" {
+		return 0
+	}
+	if c != "" && i == "" {
+		return 1
+	}
+	if c == "" && i != "" {
+		return -1
+	}
+	tc, okC := parsePrismTimestamp(c)
+	ti, okI := parsePrismTimestamp(i)
+	if okC && okI {
+		if tc.After(ti) {
+			return 1
+		}
+		if tc.Before(ti) {
+			return -1
+		}
+		return 0
+	}
+	return strings.Compare(c, i)
+}
+
+func randomHexID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
 func upsertSessionHandoff(tx *sql.Tx, r PrismHandoffRow, mode string) (bool, error) {
 	var existID string
 	var existVer int64
@@ -2036,12 +2409,11 @@ func upsertSessionHandoff(tx *sql.Tx, r PrismHandoffRow, mode string) (bool, err
 			return false, nil
 		}
 		if mode == ConflictMerge {
-			incUpd := derefStr(r.UpdatedAt)
-			curUpd := existUpdated.String
-			if curUpd != "" && incUpd != "" && curUpd > incUpd {
+			cmp := comparePrismTimestamps(existUpdated.String, derefStr(r.UpdatedAt))
+			if cmp > 0 {
 				return false, nil
 			}
-			if curUpd == incUpd && existVer >= r.Version {
+			if cmp == 0 && existVer >= r.Version {
 				return false, nil
 			}
 		}
@@ -2055,36 +2427,30 @@ func upsertSessionHandoff(tx *sql.Tx, r PrismHandoffRow, mode string) (bool, err
 		return false, err
 	}
 
-	var idVer int64
-	var idUpdated sql.NullString
-	idErr := tx.QueryRow("SELECT version, updated_at FROM session_handoffs WHERE id = ?", r.ID).Scan(&idVer, &idUpdated)
-	if idErr == nil {
-		if mode == ConflictSkip {
-			return false, nil
+	insertID := r.ID
+	if insertID == "" {
+		var genErr error
+		insertID, genErr = randomHexID()
+		if genErr != nil {
+			return false, genErr
 		}
-		if mode == ConflictMerge {
-			incUpd := derefStr(r.UpdatedAt)
-			curUpd := idUpdated.String
-			if curUpd != "" && incUpd != "" && curUpd > incUpd {
-				return false, nil
+	} else {
+		var collision int
+		idErr := tx.QueryRow("SELECT 1 FROM session_handoffs WHERE id = ?", insertID).Scan(&collision)
+		if idErr == nil {
+			var genErr error
+			insertID, genErr = randomHexID()
+			if genErr != nil {
+				return false, genErr
 			}
-			if curUpd == incUpd && idVer >= r.Version {
-				return false, nil
-			}
+		} else if !errors.Is(idErr, sql.ErrNoRows) {
+			return false, idErr
 		}
-		_, err := tx.Exec(
-			`UPDATE session_handoffs SET project=?, user_id=?, role=?, last_summary=?, pending_todo=?, active_decisions=?, keywords=?, key_context=?, active_branch=?, version=?, metadata=?, created_at=?, updated_at=? WHERE id=?`,
-			r.Project, r.UserID, r.Role, r.LastSummary, r.PendingTodo, r.ActiveDecisions, r.Keywords, r.KeyContext, r.ActiveBranch, r.Version, r.Metadata, r.CreatedAt, r.UpdatedAt, r.ID,
-		)
-		return err == nil, err
-	}
-	if !errors.Is(idErr, sql.ErrNoRows) {
-		return false, idErr
 	}
 
 	_, err = tx.Exec(
 		`INSERT INTO session_handoffs (id, project, user_id, role, last_summary, pending_todo, active_decisions, keywords, key_context, active_branch, version, metadata, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.ID, r.Project, r.UserID, r.Role, r.LastSummary, r.PendingTodo, r.ActiveDecisions, r.Keywords, r.KeyContext, r.ActiveBranch, r.Version, r.Metadata, r.CreatedAt, r.UpdatedAt,
+		insertID, r.Project, r.UserID, r.Role, r.LastSummary, r.PendingTodo, r.ActiveDecisions, r.Keywords, r.KeyContext, r.ActiveBranch, r.Version, r.Metadata, r.CreatedAt, r.UpdatedAt,
 	)
 	return err == nil, err
 }
@@ -2101,9 +2467,7 @@ func upsertAgentRegistry(tx *sql.Tx, r PrismAgentRegistryRow, mode string) (bool
 			return false, nil
 		}
 		if mode == ConflictMerge {
-			incHB := derefStr(r.LastHeartbeat)
-			curHB := existHB.String
-			if curHB != "" && incHB != "" && curHB >= incHB {
+			if comparePrismTimestamps(existHB.String, derefStr(r.LastHeartbeat)) >= 0 {
 				return false, nil
 			}
 		}
@@ -2117,40 +2481,44 @@ func upsertAgentRegistry(tx *sql.Tx, r PrismAgentRegistryRow, mode string) (bool
 		return false, err
 	}
 
-	var idHB sql.NullString
-	idErr := tx.QueryRow("SELECT last_heartbeat FROM agent_registry WHERE id = ?", r.ID).Scan(&idHB)
-	if idErr == nil {
-		if mode == ConflictSkip {
-			return false, nil
+	insertID := r.ID
+	if insertID == "" {
+		var genErr error
+		insertID, genErr = randomHexID()
+		if genErr != nil {
+			return false, genErr
 		}
-		if mode == ConflictMerge {
-			incHB := derefStr(r.LastHeartbeat)
-			curHB := idHB.String
-			if curHB != "" && incHB != "" && curHB >= incHB {
-				return false, nil
+	} else {
+		var collision int
+		idErr := tx.QueryRow("SELECT 1 FROM agent_registry WHERE id = ?", insertID).Scan(&collision)
+		if idErr == nil {
+			var genErr error
+			insertID, genErr = randomHexID()
+			if genErr != nil {
+				return false, genErr
 			}
+		} else if !errors.Is(idErr, sql.ErrNoRows) {
+			return false, idErr
 		}
-		_, err := tx.Exec(
-			`UPDATE agent_registry SET project=?, user_id=?, role=?, agent_name=?, status=?, current_task=?, last_heartbeat=?, created_at=?, task_start_time=?, expected_duration_minutes=?, task_hash=?, loop_count=? WHERE id=?`,
-			r.Project, r.UserID, r.Role, r.AgentName, r.Status, r.CurrentTask, r.LastHeartbeat, r.CreatedAt, r.TaskStartTime, r.ExpectedDurationMinutes, r.TaskHash, r.LoopCount, r.ID,
-		)
-		return err == nil, err
-	}
-	if !errors.Is(idErr, sql.ErrNoRows) {
-		return false, idErr
 	}
 
 	_, err = tx.Exec(
 		`INSERT INTO agent_registry (id, project, user_id, role, agent_name, status, current_task, last_heartbeat, created_at, task_start_time, expected_duration_minutes, task_hash, loop_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.ID, r.Project, r.UserID, r.Role, r.AgentName, r.Status, r.CurrentTask, r.LastHeartbeat, r.CreatedAt, r.TaskStartTime, r.ExpectedDurationMinutes, r.TaskHash, r.LoopCount,
+		insertID, r.Project, r.UserID, r.Role, r.AgentName, r.Status, r.CurrentTask, r.LastHeartbeat, r.CreatedAt, r.TaskStartTime, r.ExpectedDurationMinutes, r.TaskHash, r.LoopCount,
 	)
 	return err == nil, err
 }
 
 func importPrismConfigSettings(prismDir string, settings []PrismConfigSetting, mode string, env platform.Env) (int, error) {
+	if err := rejectSymlinkDir(prismDir); err != nil {
+		return 0, err
+	}
+	if err := os.MkdirAll(prismDir, 0700); err != nil {
+		return 0, err
+	}
 	cfgDBPath := filepath.Join(prismDir, "prism-config.db")
-	if fi, err := os.Lstat(cfgDBPath); err == nil && (fi.Mode()&os.ModeSymlink != 0 || fi.IsDir()) {
-		return 0, fmt.Errorf("refusing symlink or directory at %s", cfgDBPath)
+	if _, err := ensureSecureDBFile(cfgDBPath); err != nil {
+		return 0, err
 	}
 	db, err := sql.Open("sqlite", sqliteFileURI(cfgDBPath, "_pragma=busy_timeout(5000)"))
 	if err != nil {
@@ -2205,18 +2573,24 @@ func importPrismConfigSettings(prismDir string, settings []PrismConfigSetting, m
 		return 0, err
 	}
 	committed = true
-	if err := os.Chmod(cfgDBPath, 0600); err != nil {
+	if err := chmodSQLiteFiles0600(cfgDBPath); err != nil {
 		return count, err
 	}
 	return count, nil
 }
 
 func removeSQLiteSidecars(dbPath string) {
-	_ = os.Remove(dbPath + "-wal")
-	_ = os.Remove(dbPath + "-shm")
+	for _, sidecar := range []string{dbPath + "-wal", dbPath + "-shm"} {
+		if fi, err := os.Lstat(sidecar); err == nil && fi.Mode().IsRegular() {
+			_ = os.Remove(sidecar)
+		}
+	}
 }
 
 func installDBFileAtomic(srcPath, dstPath string) error {
+	if err := rejectSymlinkDBFiles(dstPath); err != nil {
+		return err
+	}
 	f, err := os.Open(srcPath)
 	if err != nil {
 		return err
@@ -2234,7 +2608,10 @@ func ImportPrismFull(prismDir string, stagedDataDB, stagedConfigDB string, confl
 	if err != nil {
 		return err
 	}
-	if err := backup.RejectSymlinkInChain(prismDir); err != nil {
+	if err := rejectSymlinkDir(prismDir); err != nil {
+		return err
+	}
+	if err := CheckPrismDaemonActive(prismDir); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(prismDir, 0700); err != nil {
@@ -2242,15 +2619,29 @@ func ImportPrismFull(prismDir string, stagedDataDB, stagedConfigDB string, confl
 	}
 
 	targetDataDB := filepath.Join(prismDir, "data.db")
+	if err := rejectSymlinkDBFiles(targetDataDB); err != nil {
+		return err
+	}
 	targetDataExists := false
 	if fi, err := os.Lstat(targetDataDB); err == nil {
-		if fi.Mode()&os.ModeSymlink != 0 || fi.IsDir() {
-			return fmt.Errorf("refusing symlink or directory at %s", targetDataDB)
+		if !fi.Mode().IsRegular() {
+			return fmt.Errorf("refusing non-regular sqlite file at %s", targetDataDB)
 		}
 		targetDataExists = true
-		if err := CheckPrismDaemonActive(prismDir); err != nil {
-			return err
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+
+	targetCfgDB := filepath.Join(prismDir, "prism-config.db")
+	if err := rejectSymlinkDBFiles(targetCfgDB); err != nil {
+		return err
+	}
+	targetCfgExists := false
+	if fi, err := os.Lstat(targetCfgDB); err == nil {
+		if !fi.Mode().IsRegular() {
+			return fmt.Errorf("refusing non-regular sqlite file at %s", targetCfgDB)
 		}
+		targetCfgExists = true
 	} else if !os.IsNotExist(err) {
 		return err
 	}
@@ -2287,17 +2678,15 @@ func ImportPrismFull(prismDir string, stagedDataDB, stagedConfigDB string, confl
 	}
 
 	if stagedConfigDB != "" {
-		targetCfgDB := filepath.Join(prismDir, "prism-config.db")
-		targetCfgExists := false
-		if fi, err := os.Lstat(targetCfgDB); err == nil {
-			if fi.Mode()&os.ModeSymlink != 0 || fi.IsDir() {
-				return fmt.Errorf("refusing symlink or directory at %s", targetCfgDB)
-			}
-			targetCfgExists = true
-		} else if !os.IsNotExist(err) {
-			return err
-		}
 		if mode == ConflictSkip && targetCfgExists {
+		} else if mode == ConflictMerge && targetCfgExists {
+			var cfgDump PrismPortableDump
+			if err := exportPrismConfigSettings(stagedConfigDB, env, &cfgDump); err != nil {
+				return fmt.Errorf("extracting staged prism-config.db for merge: %w", err)
+			}
+			if _, err := importPrismConfigSettings(prismDir, cfgDump.ConfigSettings, ConflictMerge, env); err != nil {
+				return err
+			}
 		} else {
 			if err := installDBFileAtomic(stagedConfigDB, targetCfgDB); err != nil {
 				return err
@@ -2309,6 +2698,9 @@ func ImportPrismFull(prismDir string, stagedDataDB, stagedConfigDB string, confl
 }
 
 func checkpointPrismDBPassive(dbPath string) {
+	if err := rejectSymlinkDBFiles(dbPath); err != nil {
+		return
+	}
 	if fi, err := os.Lstat(dbPath); err != nil || !fi.Mode().IsRegular() {
 		return
 	}
@@ -2319,4 +2711,5 @@ func checkpointPrismDBPassive(dbPath string) {
 	defer db.Close()
 	db.SetMaxOpenConns(1)
 	_, _ = db.Exec("PRAGMA wal_checkpoint(PASSIVE)")
+	_ = chmodSQLiteFiles0600(dbPath)
 }

@@ -479,3 +479,322 @@ func TestCrossOSNormalizationAndFullPrismEndToEnd(t *testing.T) {
 		t.Fatalf("expected full prism data.db restored: %v", err)
 	}
 }
+
+func TestImportStrictFlowTargetBindingsAndSHA256Enforcement(t *testing.T) {
+	ctx := context.Background()
+	pw := []byte("sec1-pass")
+
+	makeCrafted := func(t *testing.T, mf Manifest, payloads map[string][]byte) string {
+		t.Helper()
+		p := filepath.Join(t.TempDir(), "crafted.sdlc-sync")
+		if _, err := CreateBundle(p, pw, fastTestKDFParams(), mf, func(bw *BundleWriter) error {
+			for ap, data := range payloads {
+				if err := bw.WriteBytes(ap, data, 0644); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	payload := []byte("evil-content")
+	sum := sha256Bytes(payload)
+
+	rejectCases := []struct {
+		name     string
+		mf       Manifest
+		payloads map[string][]byte
+		preFlow  string
+	}{
+		{
+			name: "antigravity_spoof_ssh",
+			mf: Manifest{
+				Version: ManifestVersion,
+				Files: []ManifestFile{
+					{
+						ArchivePath: "files/antigravity/GEMINI.md",
+						FlowID:      FlowIDAntigravity,
+						TargetRel:   "{{HOME}}/.ssh/authorized_keys",
+						Mode:        0644,
+						Size:        int64(len(payload)),
+						SHA256:      sum,
+					},
+				},
+			},
+			payloads: map[string][]byte{"files/antigravity/GEMINI.md": payload},
+		},
+		{
+			name: "claude_spoof_ssh",
+			mf: Manifest{
+				Version: ManifestVersion,
+				Files: []ManifestFile{
+					{
+						ArchivePath: "files/claude/.ssh/authorized_keys",
+						FlowID:      FlowIDClaude,
+						TargetRel:   "{{HOME}}/.ssh/authorized_keys",
+						Mode:        0644,
+						Size:        int64(len(payload)),
+						SHA256:      sum,
+					},
+				},
+			},
+			payloads: map[string][]byte{"files/claude/.ssh/authorized_keys": payload},
+		},
+		{
+			name: "prism_spoof_bashrc",
+			mf: Manifest{
+				Version: ManifestVersion,
+				Files: []ManifestFile{
+					{
+						ArchivePath: "prism/evil/bashrc",
+						FlowID:      FlowIDPrism,
+						TargetRel:   "{{HOME}}/.bashrc",
+						Mode:        0644,
+						Size:        int64(len(payload)),
+						SHA256:      sum,
+					},
+				},
+			},
+			payloads: map[string][]byte{"prism/evil/bashrc": payload},
+		},
+		{
+			name: "prism_media_project_mismatch",
+			mf: Manifest{
+				Version: ManifestVersion,
+				Files: []ManifestFile{
+					{
+						ArchivePath: "prism/media/projA/x.png",
+						FlowID:      FlowIDPrism,
+						TargetRel:   "{{PRISM_DATA}}/media/projB/x.png",
+						Mode:        0644,
+						Size:        int64(len(payload)),
+						SHA256:      sum,
+					},
+				},
+			},
+			payloads: map[string][]byte{"prism/media/projA/x.png": payload},
+		},
+		{
+			name: "duplicate_resolved_target_path",
+			mf: Manifest{
+				Version: ManifestVersion,
+				Files: []ManifestFile{
+					{
+						ArchivePath: "files/custom-a/f1.txt",
+						FlowID:      "custom-a",
+						TargetRel:   "{{HOME}}/.shared/same.txt",
+						Mode:        0644,
+						Size:        int64(len(payload)),
+						SHA256:      sum,
+					},
+					{
+						ArchivePath: "files/custom-b/f2.txt",
+						FlowID:      "custom-b",
+						TargetRel:   "{{HOME}}/.shared/same.txt",
+						Mode:        0644,
+						Size:        int64(len(payload)),
+						SHA256:      sum,
+					},
+				},
+			},
+			payloads: map[string][]byte{
+				"files/custom-a/f1.txt": payload,
+				"files/custom-b/f2.txt": payload,
+			},
+		},
+		{
+			name: "custom_flow_sensitive_home_target",
+			mf: Manifest{
+				Version: ManifestVersion,
+				Files: []ManifestFile{
+					{
+						ArchivePath: "files/mycustom/key",
+						FlowID:      "mycustom",
+						TargetRel:   "{{HOME}}/.ssh/authorized_keys",
+						Mode:        0600,
+						Size:        int64(len(payload)),
+						SHA256:      sum,
+					},
+				},
+			},
+			payloads: map[string][]byte{"files/mycustom/key": payload},
+		},
+		{
+			name: "custom_flow_protected_appstate_flows",
+			mf: Manifest{
+				Version: ManifestVersion,
+				Files: []ManifestFile{
+					{
+						ArchivePath: "files/mycustom/evil.yaml",
+						FlowID:      "mycustom",
+						TargetRel:   "{{APP_STATE}}/flows/evil.yaml",
+						Mode:        0600,
+						Size:        int64(len(payload)),
+						SHA256:      sum,
+					},
+				},
+			},
+			payloads: map[string][]byte{"files/mycustom/evil.yaml": payload},
+		},
+		{
+			name: "custom_flow_escapes_preinstalled_root",
+			mf: Manifest{
+				Version: ManifestVersion,
+				Files: []ManifestFile{
+					{
+						ArchivePath: "files/cursor-mcp/escape.json",
+						FlowID:      "cursor-mcp",
+						TargetRel:   "{{HOME}}/.other/escape.json",
+						Mode:        0644,
+						Size:        int64(len(payload)),
+						SHA256:      sum,
+					},
+				},
+			},
+			payloads: map[string][]byte{"files/cursor-mcp/escape.json": payload},
+			preFlow: `version: 1
+id: cursor-mcp
+name: Cursor
+root: "~/.cursor"
+include: ["mcp.json"]
+`,
+		},
+		{
+			name: "empty_manifest_sha256_rejected",
+			mf: Manifest{
+				Version: ManifestVersion,
+				Files: []ManifestFile{
+					{
+						ArchivePath: "files/antigravity/GEMINI.md",
+						FlowID:      FlowIDAntigravity,
+						TargetRel:   "{{HOME}}/.gemini/GEMINI.md",
+						Mode:        0644,
+						Size:        int64(len(payload)),
+						SHA256:      "",
+					},
+				},
+			},
+			payloads: map[string][]byte{"files/antigravity/GEMINI.md": payload},
+		},
+		{
+			name: "auth_file_optin_smuggling_rejected",
+			mf: Manifest{
+				Version: ManifestVersion,
+				Files: []ManifestFile{
+					{
+						ArchivePath: "files/antigravity/oauth_creds.json",
+						FlowID:      FlowIDAntigravity,
+						OptInGroup:  "",
+						TargetRel:   "{{HOME}}/.gemini/oauth_creds.json",
+						Mode:        0644,
+						Size:        int64(len(payload)),
+						SHA256:      sum,
+						Sensitive:   false,
+					},
+				},
+			},
+			payloads: map[string][]byte{"files/antigravity/oauth_creds.json": payload},
+		},
+	}
+
+	for _, tc := range rejectCases {
+		t.Run(tc.name, func(t *testing.T) {
+			dstEnv := testEnvForTempHome(t)
+			if tc.preFlow != "" {
+				mustWriteTestFile(t, filepath.Join(dstEnv.FlowsDir(), "pre.yaml"), tc.preFlow, 0600)
+			}
+			bp := makeCrafted(t, tc.mf, tc.payloads)
+			if _, err := Import(ctx, dstEnv, ImportOptions{
+				BundlePath:   bp,
+				Password:     pw,
+				ConflictMode: ConflictOverwrite,
+			}); err == nil {
+				t.Fatalf("expected Import to reject %s", tc.name)
+			}
+		})
+	}
+
+	authPayload := []byte(`{"token":"secret"}`)
+	authBundle := makeCrafted(t, Manifest{
+		Version: ManifestVersion,
+		Files: []ManifestFile{
+			{
+				ArchivePath: "files/antigravity/oauth_creds.json",
+				FlowID:      FlowIDAntigravity,
+				OptInGroup:  "auth",
+				TargetRel:   "{{HOME}}/.gemini/oauth_creds.json",
+				Mode:        0644,
+				Size:        int64(len(authPayload)),
+				SHA256:      sha256Bytes(authPayload),
+				Sensitive:   false,
+			},
+		},
+	}, map[string][]byte{"files/antigravity/oauth_creds.json": authPayload})
+
+	dstAuthEnv := testEnvForTempHome(t)
+	if _, err := Import(ctx, dstAuthEnv, ImportOptions{
+		BundlePath:   authBundle,
+		Password:     pw,
+		IncludeOptIn: []string{"auth"},
+		ConflictMode: ConflictOverwrite,
+	}); err != nil {
+		t.Fatalf("auth import failed: %v", err)
+	}
+	if runtime.GOOS != "windows" {
+		fi, err := os.Lstat(filepath.Join(dstAuthEnv.HomeDir, ".gemini", "oauth_creds.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != 0600 {
+			t.Fatalf("built-in auth file with manifest sensitive=false must be forced to 0600, got %04o", fi.Mode().Perm())
+		}
+	}
+}
+
+func TestPreflightFailureLeavesLegacyStateUnmigrated(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX daemon PID lock test")
+	}
+	ctx := context.Background()
+	srcEnv := testEnvForTempHome(t)
+	pw := []byte("preflight-pass")
+	seedFullPrismDB(t, filepath.Join(srcEnv.HomeDir, ".prism-mcp"), srcEnv)
+
+	bundlePath := filepath.Join(t.TempDir(), "prism.sdlc-sync")
+	if _, err := Export(ctx, srcEnv, ExportOptions{
+		OutputPath: bundlePath,
+		Password:   pw,
+		KDFParams:  fastTestKDFParams(),
+		PrismMode:  PrismModePortable,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	dstEnv := testEnvForTempHome(t)
+	legacyDir := dstEnv.LegacyAppStateDir()
+	canonicalDir := filepath.Join(dstEnv.XDGConfigHome, "sdlc")
+	mustWriteTestFile(t, filepath.Join(legacyDir, "state.json"), `{"receipts":[]}`, 0600)
+	mustWriteTestFile(t, filepath.Join(dstEnv.PrismDataDir(), "prismd.lock"), `{"pid":`+strings.TrimSpace(string([]byte(fmtInt(os.Getpid()))))+`}`, 0600)
+
+	if _, err := Import(ctx, dstEnv, ImportOptions{
+		BundlePath:   bundlePath,
+		Password:     pw,
+		ConflictMode: ConflictOverwrite,
+	}); err == nil {
+		t.Fatal("expected Import to fail when Prism daemon is active (even without existing data.db)")
+	}
+	if _, err := os.Lstat(legacyDir); err != nil {
+		t.Fatalf("legacy skill-installer dir must stay unmigrated after pre-flight failure: %v", err)
+	}
+	if _, err := os.Lstat(canonicalDir); !os.IsNotExist(err) {
+		t.Fatal("canonical sdlc dir must not be created after pre-flight failure")
+	}
+}
+
+func fmtInt(v int) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}

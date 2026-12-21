@@ -87,11 +87,14 @@ func makePasswordPrompter(errOut io.Writer, confirm bool) func(bool) ([]byte, er
 		if confirm {
 			_, _ = fmt.Fprint(errOut, "Confirm password: ")
 			pw2, err := term.ReadPassword(int(os.Stdin.Fd()))
+			defer clear(pw2)
 			_, _ = fmt.Fprintln(errOut)
 			if err != nil {
+				clear(pw)
 				return nil, fmt.Errorf("reading password confirmation: %w", err)
 			}
 			if !bytes.Equal(pw, pw2) {
+				clear(pw)
 				return nil, errors.New("passwords do not match")
 			}
 		}
@@ -201,6 +204,7 @@ func runExport(cmd *cobra.Command, args []string, flags *exportFlags) error {
 		if err != nil {
 			return err
 		}
+		defer clear(password)
 	}
 
 	ctx := cmd.Context()
@@ -294,11 +298,7 @@ func runImport(cmd *cobra.Command, args []string, flags *importFlags) error {
 	if err != nil {
 		return err
 	}
-
-	preview, err := syncbundle.PreviewImport(bundlePath, password)
-	if err != nil {
-		return err
-	}
+	defer clear(password)
 
 	ctx := cmd.Context()
 	if ctx == nil {
@@ -322,10 +322,10 @@ func runImport(cmd *cobra.Command, args []string, flags *importFlags) error {
 
 	out := cmd.OutOrStdout()
 	if res.DryRun {
-		_, _ = fmt.Fprintf(out, "Dry run: previewed %s (from %s/%s, created %s)\n", bundlePath, preview.Manifest.SourceOS, preview.Manifest.SourceArch, preview.Manifest.CreatedAt)
+		_, _ = fmt.Fprintf(out, "Dry run: previewed %s (from %s/%s, created %s)\n", bundlePath, res.Manifest.SourceOS, res.Manifest.SourceArch, res.Manifest.CreatedAt)
 		_, _ = fmt.Fprintf(out, "Would write: %d, merge: %d, skip: %d\n", len(res.WrittenFiles), len(res.MergedFiles), len(res.SkippedFiles))
 	} else {
-		_, _ = fmt.Fprintf(out, "Imported %s (from %s/%s, conflict: %s)\n", bundlePath, preview.Manifest.SourceOS, preview.Manifest.SourceArch, conflictMode)
+		_, _ = fmt.Fprintf(out, "Imported %s (from %s/%s, conflict: %s)\n", bundlePath, res.Manifest.SourceOS, res.Manifest.SourceArch, conflictMode)
 		_, _ = fmt.Fprintf(out, "Restored: %d, merged: %d, skipped: %d\n", len(res.WrittenFiles), len(res.MergedFiles), len(res.SkippedFiles))
 	}
 	if res.PrismMode != "" {

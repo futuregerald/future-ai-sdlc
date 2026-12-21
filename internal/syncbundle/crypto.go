@@ -178,6 +178,7 @@ type encryptWriter struct {
 	cipherBuf   []byte
 	closed      bool
 	closeErr    error
+	writeErr    error
 }
 
 func NewEncryptWriter(w io.Writer, password []byte, params KDFParams) (io.WriteCloser, error) {
@@ -219,13 +220,27 @@ func NewEncryptWriter(w io.Writer, password []byte, params KDFParams) (io.WriteC
 	}, nil
 }
 
+func (ew *encryptWriter) fail(err error) error {
+	if ew.writeErr == nil {
+		ew.writeErr = err
+	}
+	clear(ew.buf)
+	ew.buf = ew.buf[:0]
+	clear(ew.cipherBuf)
+	ew.cipherBuf = ew.cipherBuf[:0]
+	return ew.writeErr
+}
+
 func (ew *encryptWriter) flushChunk(flags uint8) error {
+	if ew.writeErr != nil {
+		return ew.writeErr
+	}
 	if flags == FlagData {
 		if len(ew.buf) == 0 {
-			return ErrInvalidHeader
+			return ew.fail(ErrInvalidHeader)
 		}
 		if ew.chunkIndex == math.MaxUint64 {
-			return errors.New("chunk index overflow")
+			return ew.fail(errors.New("chunk index overflow"))
 		}
 	}
 	plainLen := uint32(len(ew.buf))
@@ -239,8 +254,9 @@ func (ew *encryptWriter) flushChunk(flags uint8) error {
 	ew.cipherBuf = ew.aead.Seal(ew.cipherBuf, nonce[:], ew.buf, aad[:])
 
 	if _, err := ew.w.Write(ew.cipherBuf); err != nil {
-		return err
+		return ew.fail(err)
 	}
+	clear(ew.buf)
 	ew.buf = ew.buf[:0]
 	if flags == FlagData {
 		ew.chunkIndex++
@@ -249,6 +265,9 @@ func (ew *encryptWriter) flushChunk(flags uint8) error {
 }
 
 func (ew *encryptWriter) Write(p []byte) (int, error) {
+	if ew.writeErr != nil {
+		return 0, ew.writeErr
+	}
 	if ew.closed {
 		return 0, errors.New("encrypt writer already closed")
 	}
@@ -277,7 +296,19 @@ func (ew *encryptWriter) Close() error {
 		return ew.closeErr
 	}
 	ew.closed = true
+	if ew.writeErr != nil {
+		clear(ew.buf)
+		ew.buf = nil
+		clear(ew.cipherBuf)
+		ew.cipherBuf = nil
+		ew.closeErr = ew.writeErr
+		return ew.closeErr
+	}
 	ew.closeErr = ew.flushChunk(FlagFinal)
+	clear(ew.buf)
+	ew.buf = nil
+	clear(ew.cipherBuf)
+	ew.cipherBuf = nil
 	return ew.closeErr
 }
 

@@ -2,6 +2,7 @@ package syncbundle
 
 import (
 	"archive/tar"
+	"bufio"
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
@@ -18,10 +19,15 @@ import (
 )
 
 const (
-	ManifestArchivePath  = "manifest.json"
-	ManifestVersion      = 1
-	MaxManifestBytes     = 16 * 1024 * 1024
-	DefaultMaxEntryBytes = 64 * 1024 * 1024
+	ManifestArchivePath       = "manifest.json"
+	ManifestVersion           = 1
+	MaxManifestBytes          = 16 * 1024 * 1024
+	DefaultMaxEntryBytes      = 64 * 1024 * 1024
+	MaxPortableDumpBytes      = 512 * 1024 * 1024
+	MaxFullDBEntryBytes       = int64(4) * 1024 * 1024 * 1024
+	DefaultMaxTotalBytes      = int64(6) * 1024 * 1024 * 1024
+	DefaultMaxEntryCount      = 100000
+	maxVerifyEOFTrailingDrain = int64(1024 * 1024)
 )
 
 type Manifest struct {
@@ -172,6 +178,66 @@ func (bw *BundleWriter) WriteFile(archivePath, srcPath string, mode int64) error
 	return bw.WriteStream(archivePath, f, info.Size(), mode)
 }
 
+func (bw *BundleWriter) WriteFileVerified(archivePath, srcPath string, expectedSize int64, expectedSHA256 string, mode int64) error {
+	if expectedSize < 0 {
+		return fmt.Errorf("negative expected size for %q", archivePath)
+	}
+	if err := backup.RejectSymlinkInChain(srcPath); err != nil {
+		return err
+	}
+	info, err := os.Lstat(srcPath)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("refusing to archive non-regular file %s", srcPath)
+	}
+	if info.Size() != expectedSize {
+		return fmt.Errorf("file %s changed during export: size %d != expected %d", srcPath, info.Size(), expectedSize)
+	}
+	f, err := os.Open(srcPath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := bw.prepareEntry(archivePath); err != nil {
+		return err
+	}
+	if mode == 0 {
+		mode = int64(info.Mode().Perm())
+	}
+	hdr := &tar.Header{
+		Name:     archivePath,
+		Mode:     mode,
+		Size:     expectedSize,
+		Typeflag: tar.TypeReg,
+	}
+	if err := bw.tw.WriteHeader(hdr); err != nil {
+		return err
+	}
+	h := sha256.New()
+	n, err := io.CopyN(io.MultiWriter(bw.tw, h), f, expectedSize)
+	if err != nil {
+		return fmt.Errorf("file %s changed during export: %w", srcPath, err)
+	}
+	if n != expectedSize {
+		return fmt.Errorf("file %s truncated during export: wrote %d of %d", srcPath, n, expectedSize)
+	}
+	var extra [1]byte
+	en, eErr := f.Read(extra[:])
+	if en > 0 {
+		return fmt.Errorf("file %s grew during export", srcPath)
+	}
+	if eErr != nil && !errors.Is(eErr, io.EOF) {
+		return eErr
+	}
+	actualSHA := hex.EncodeToString(h.Sum(nil))
+	if expectedSHA256 != "" && !strings.EqualFold(actualSHA, expectedSHA256) {
+		return fmt.Errorf("file %s modified during export: sha256 mismatch (expected %s, got %s)", srcPath, expectedSHA256, actualSHA)
+	}
+	return nil
+}
+
 func (bw *BundleWriter) prepareEntry(archivePath string) error {
 	if err := ValidateArchivePath(archivePath); err != nil {
 		return err
@@ -304,16 +370,21 @@ type BundleEntry struct {
 }
 
 type BundleReader struct {
-	Manifest      Manifest
-	file          *os.File
-	decReader     io.Reader
-	gzReader      *gzip.Reader
-	tarReader     *tar.Reader
-	seen          map[string]bool
-	eofReached    bool
-	verifiedEOF   bool
-	closed        bool
-	maxEntryBytes int64
+	Manifest       Manifest
+	file           *os.File
+	decReader      io.Reader
+	plainReader    *bufio.Reader
+	gzReader       *gzip.Reader
+	tarReader      *tar.Reader
+	seen           map[string]bool
+	eofReached     bool
+	verifiedEOF    bool
+	closed         bool
+	maxEntryBytes  int64
+	maxTotalBytes  int64
+	maxEntries     int
+	totalBytesRead int64
+	entryCount     int
 }
 
 func OpenBundle(bundlePath string, password []byte) (*BundleReader, error) {
@@ -326,11 +397,13 @@ func OpenBundle(bundlePath string, password []byte) (*BundleReader, error) {
 		_ = f.Close()
 		return nil, err
 	}
-	gzR, err := gzip.NewReader(decR)
+	plainR := bufio.NewReader(decR)
+	gzR, err := gzip.NewReader(plainR)
 	if err != nil {
 		_ = f.Close()
 		return nil, err
 	}
+	gzR.Multistream(false)
 	tarR := tar.NewReader(gzR)
 
 	hdr, err := tarR.Next()
@@ -373,13 +446,18 @@ func OpenBundle(bundlePath string, password []byte) (*BundleReader, error) {
 	}
 
 	return &BundleReader{
-		Manifest:      mf,
-		file:          f,
-		decReader:     decR,
-		gzReader:      gzR,
-		tarReader:     tarR,
-		seen:          map[string]bool{ManifestArchivePath: true},
-		maxEntryBytes: DefaultMaxEntryBytes,
+		Manifest:       mf,
+		file:           f,
+		decReader:      decR,
+		plainReader:    plainR,
+		gzReader:       gzR,
+		tarReader:      tarR,
+		seen:           map[string]bool{ManifestArchivePath: true},
+		maxEntryBytes:  DefaultMaxEntryBytes,
+		maxTotalBytes:  DefaultMaxTotalBytes,
+		maxEntries:     DefaultMaxEntryCount,
+		totalBytesRead: hdr.Size,
+		entryCount:     1,
 	}, nil
 }
 
@@ -397,8 +475,23 @@ func (br *BundleReader) SetMaxEntryBytes(limit int64) {
 	br.maxEntryBytes = limit
 }
 
-func isUnboundedDBArchivePath(archivePath string) bool {
-	return strings.HasPrefix(archivePath, "prism/full/") && strings.HasSuffix(archivePath, ".db")
+func (br *BundleReader) SetMaxTotalBytes(limit int64) {
+	br.maxTotalBytes = limit
+}
+
+func (br *BundleReader) SetMaxEntries(limit int) {
+	br.maxEntries = limit
+}
+
+func (br *BundleReader) maxBytesForEntry(archivePath string) int64 {
+	switch archivePath {
+	case "prism/full/data.db", "prism/full/prism-config.db":
+		return MaxFullDBEntryBytes
+	case "prism/portable/dump.json":
+		return MaxPortableDumpBytes
+	default:
+		return br.maxEntryBytes
+	}
 }
 
 func (br *BundleReader) Next() (*BundleEntry, error) {
@@ -423,12 +516,21 @@ func (br *BundleReader) Next() (*BundleEntry, error) {
 		return nil, fmt.Errorf("duplicate archive entry %q", hdr.Name)
 	}
 	br.seen[hdr.Name] = true
+	br.entryCount++
+	if br.maxEntries > 0 && br.entryCount > br.maxEntries {
+		return nil, fmt.Errorf("archive entry count %d exceeds maximum %d", br.entryCount, br.maxEntries)
+	}
 	if hdr.Size < 0 {
 		return nil, fmt.Errorf("negative entry size for %q", hdr.Name)
 	}
-	if br.maxEntryBytes > 0 && !isUnboundedDBArchivePath(hdr.Name) && hdr.Size > br.maxEntryBytes {
-		return nil, fmt.Errorf("entry %q size %d exceeds maximum %d", hdr.Name, hdr.Size, br.maxEntryBytes)
+	entryLimit := br.maxBytesForEntry(hdr.Name)
+	if entryLimit > 0 && hdr.Size > entryLimit {
+		return nil, fmt.Errorf("entry %q size %d exceeds maximum %d", hdr.Name, hdr.Size, entryLimit)
 	}
+	if br.maxTotalBytes > 0 && hdr.Size > br.maxTotalBytes-br.totalBytesRead {
+		return nil, fmt.Errorf("archive total size exceeds maximum %d", br.maxTotalBytes)
+	}
+	br.totalBytesRead += hdr.Size
 	return &BundleEntry{
 		ArchivePath: hdr.Name,
 		Size:        hdr.Size,
@@ -452,13 +554,20 @@ func (br *BundleReader) VerifyEOF() error {
 			return err
 		}
 	}
-	if _, err := io.Copy(io.Discard, br.gzReader); err != nil {
+	if _, err := io.CopyN(io.Discard, br.gzReader, maxVerifyEOFTrailingDrain+1); err == nil {
+		return fmt.Errorf("%w: excess trailing decompressed data after tar EOF", ErrTrailingData)
+	} else if !errors.Is(err, io.EOF) {
 		return err
 	}
 	if err := br.gzReader.Close(); err != nil {
 		return err
 	}
-	if _, err := io.Copy(io.Discard, br.decReader); err != nil {
+	var extra [1]byte
+	n, err := io.ReadFull(br.plainReader, extra[:])
+	if n > 0 {
+		return fmt.Errorf("%w: unexpected trailing data after gzip member", ErrTrailingData)
+	}
+	if err != nil && !errors.Is(err, io.EOF) {
 		return err
 	}
 	br.verifiedEOF = true

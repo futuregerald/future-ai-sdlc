@@ -204,7 +204,10 @@ func (m Model) submitImportPreview() (tea.Model, tea.Cmd) {
 	}
 	resolved := m.cfg.Env.ExpandPath(rawPath, cwd)
 
-	prev, err := syncbundle.PreviewImport(resolved, []byte(st.password))
+	pwBytes := []byte(st.password)
+	defer clear(pwBytes)
+
+	prev, err := syncbundle.PreviewImport(resolved, pwBytes)
 	if err != nil {
 		st.errMsg = err.Error()
 		return m, nil
@@ -376,9 +379,12 @@ func (m Model) submitImport() (tea.Model, tea.Cmd) {
 		optIns = []string{"all"}
 	}
 
+	pwBytes := []byte(st.password)
+	defer clear(pwBytes)
+
 	res, err := syncbundle.Import(context.Background(), m.cfg.Env, syncbundle.ImportOptions{
 		BundlePath:    st.bundlePath,
-		Password:      []byte(st.password),
+		Password:      pwBytes,
 		Flows:         flows,
 		IncludeOptIn:  optIns,
 		PrismProjects: prismProjects,

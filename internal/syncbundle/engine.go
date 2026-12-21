@@ -189,6 +189,7 @@ type exportPayload struct {
 	data        []byte
 	srcFilePath string
 	size        int64
+	expectedSHA string
 }
 
 func collectHookOutFiles(outDir, flowID string) ([]exportPayload, []ManifestFile, error) {
@@ -421,6 +422,7 @@ func Export(ctx context.Context, env platform.Env, opts ExportOptions) (*ExportR
 						mode:        int64(f.Mode),
 						srcFilePath: f.AbsPath,
 						size:        sz,
+						expectedSHA: sum,
 					})
 				}
 				mfEntry = ManifestFile{
@@ -521,7 +523,7 @@ func Export(ctx context.Context, env platform.Env, opts ExportOptions) (*ExportR
 	bundleSHA, err := CreateBundle(opts.OutputPath, opts.Password, params, manifest, func(bw *BundleWriter) error {
 		for _, p := range payloads {
 			if p.srcFilePath != "" {
-				if err := bw.WriteFile(p.archivePath, p.srcFilePath, p.mode); err != nil {
+				if err := bw.WriteFileVerified(p.archivePath, p.srcFilePath, p.size, p.expectedSHA, p.mode); err != nil {
 					return err
 				}
 			} else {
@@ -547,6 +549,9 @@ func buildPrismExport(
 	fullStageDir *string,
 ) (*PrismManifest, []ManifestFile, []exportPayload, []string, error) {
 	prismDir := env.PrismDataDir()
+	if err := rejectSymlinkDir(prismDir); err != nil {
+		return nil, nil, nil, nil, err
+	}
 	var mfFiles []ManifestFile
 	var payloads []exportPayload
 	var summaries []PrismProjectSummary
@@ -619,6 +624,7 @@ func buildPrismExport(
 					mode:        int64(fi.Mode().Perm()),
 					srcFilePath: abs,
 					size:        sz,
+					expectedSHA: sum,
 				})
 			}
 			mfFiles = append(mfFiles, ManifestFile{
@@ -716,6 +722,7 @@ func buildPrismExport(
 				mode:        0600,
 				srcFilePath: stagedDataDB,
 				size:        sz,
+				expectedSHA: sum,
 			})
 		}
 		if stagedCfgDB != "" {
@@ -738,6 +745,7 @@ func buildPrismExport(
 				mode:        0600,
 				srcFilePath: stagedCfgDB,
 				size:        sz,
+				expectedSHA: sum,
 			})
 		}
 	}
@@ -760,6 +768,7 @@ func buildPrismExport(
 				mode:        int64(fi.Mode().Perm()),
 				srcFilePath: abs,
 				size:        sz,
+				expectedSHA: sum,
 			})
 		}
 		mfFiles = append(mfFiles, ManifestFile{
@@ -804,49 +813,311 @@ func PreviewImport(bundlePath string, password []byte) (*ImportPreview, error) {
 	}, nil
 }
 
-func resolveImportTargetPath(mf ManifestFile, env platform.Env) (string, error) {
-	raw := mf.TargetRel
+func isValidSHA256Hex(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
+func builtinFlowDefByID(id string) (FlowDef, bool) {
+	for _, f := range BuiltinFlows() {
+		if f.ID == id {
+			return f, true
+		}
+	}
+	return FlowDef{}, false
+}
+
+func matchBuiltinFlowRel(def FlowDef, rel string) (optInGroup string, sensitive bool, ok bool) {
+	if matchesAnyGlob(def.Exclude, rel) {
+		return "", false, false
+	}
+	if matchesAnyGlob(def.Include, rel) {
+		return "", false, true
+	}
+	for _, grp := range def.OptIn {
+		if matchesAnyGlob(grp.Include, rel) {
+			return grp.ID, grp.Sensitive, true
+		}
+	}
+	return "", false, false
+}
+
+func isSensitiveHomeRel(rel string) bool {
+	lower := strings.ToLower(strings.TrimPrefix(filepath.ToSlash(rel), "/"))
+	switch lower {
+	case ".ssh", ".gnupg", ".aws", "library/launchagents", ".config/autostart",
+		".bashrc", ".bash_profile", ".zshrc", ".zprofile", ".profile", ".zshenv":
+		return true
+	}
+	for _, prefix := range []string{
+		".ssh/",
+		".gnupg/",
+		".aws/",
+		"library/launchagents/",
+		".config/autostart/",
+	} {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func isProtectedAppStateRel(rel string) bool {
+	lower := strings.ToLower(strings.TrimPrefix(filepath.ToSlash(rel), "/"))
+	if lower == "flows" || strings.HasPrefix(lower, "flows/") {
+		return true
+	}
+	if lower == "backups" || strings.HasPrefix(lower, "backups/") {
+		return true
+	}
+	if lower == "state.json" {
+		return true
+	}
+	return false
+}
+
+func isPathInProtectedAppState(resolved string, env platform.Env) bool {
+	for _, stateDir := range []string{env.AppStateDir(), env.LegacyAppStateDir()} {
+		if stateDir == "" {
+			continue
+		}
+		if !isWithinBaseDir(stateDir, resolved) {
+			continue
+		}
+		rel, err := filepath.Rel(stateDir, resolved)
+		if err != nil {
+			continue
+		}
+		if isProtectedAppStateRel(filepath.ToSlash(rel)) {
+			return true
+		}
+	}
+	return false
+}
+
+func resolveBaseTargetRel(raw string, env platform.Env) (string, string, string, error) {
 	if raw == "" || strings.ContainsRune(raw, '\x00') || pathHasDotDot(raw) {
-		return "", fmt.Errorf("invalid target_rel %q", raw)
+		return "", "", "", fmt.Errorf("invalid target_rel %q", raw)
 	}
-	if mf.FlowID == FlowIDCustomFlows || strings.HasPrefix(mf.ArchivePath, "flows/") {
-		if !strings.HasPrefix(raw, AppStatePlaceholder+"/flows/") {
-			return "", fmt.Errorf("custom flow %q must target %s/flows/", mf.ArchivePath, AppStatePlaceholder)
-		}
-		name := raw[len(AppStatePlaceholder+"/flows/"):]
-		if strings.Contains(name, "/") || (!strings.HasSuffix(strings.ToLower(name), ".yaml") && !strings.HasSuffix(strings.ToLower(name), ".yml")) {
-			return "", fmt.Errorf("invalid custom flow target %q", raw)
-		}
-	}
-	if strings.HasPrefix(mf.ArchivePath, "prism/media/") && !strings.HasPrefix(raw, PrismDataPlaceholder+"/media/") {
-		return "", fmt.Errorf("prism media %q must target %s/media/", mf.ArchivePath, PrismDataPlaceholder)
-	}
-	var base string
-	var rel string
+	var placeholder, base, rel string
 	switch {
 	case strings.HasPrefix(raw, HomePlaceholder+"/"):
+		placeholder = HomePlaceholder
 		base = env.HomeDir
 		rel = raw[len(HomePlaceholder)+1:]
 	case strings.HasPrefix(raw, AppStatePlaceholder+"/"):
+		placeholder = AppStatePlaceholder
 		base = env.AppStateDir()
 		rel = raw[len(AppStatePlaceholder)+1:]
 	case strings.HasPrefix(raw, PrismDataPlaceholder+"/"):
+		placeholder = PrismDataPlaceholder
 		base = env.PrismDataDir()
 		rel = raw[len(PrismDataPlaceholder)+1:]
 	default:
-		return "", fmt.Errorf("target_rel %q must start with a recognized root placeholder", raw)
+		return "", "", "", fmt.Errorf("target_rel %q must start with a recognized root placeholder", raw)
 	}
 	if base == "" {
-		return "", fmt.Errorf("target base directory is empty for %q", raw)
+		return "", "", "", fmt.Errorf("target base directory is empty for %q", raw)
 	}
 	if err := ValidateArchivePath(rel); err != nil {
-		return "", fmt.Errorf("invalid target relative path in %q: %w", raw, err)
+		return "", "", "", fmt.Errorf("invalid target relative path in %q: %w", raw, err)
 	}
 	resolved := filepath.Clean(filepath.Join(base, filepath.FromSlash(rel)))
 	if !isWithinBaseDir(base, resolved) {
-		return "", fmt.Errorf("target path %q escapes root directory", raw)
+		return "", "", "", fmt.Errorf("target path %q escapes root directory", raw)
 	}
-	return resolved, nil
+	return resolved, placeholder, rel, nil
+}
+
+func resolveImportTargetPath(mf ManifestFile, env platform.Env, opts ImportOptions, preExistingByID map[string]FlowDef) (string, bool, error) {
+	if err := ValidateArchivePath(mf.ArchivePath); err != nil {
+		return "", false, err
+	}
+	switch mf.FlowID {
+	case FlowIDAntigravity:
+		prefix := "files/antigravity/"
+		if !strings.HasPrefix(mf.ArchivePath, prefix) {
+			return "", false, fmt.Errorf("antigravity entry %q must have prefix %q", mf.ArchivePath, prefix)
+		}
+		rel := mf.ArchivePath[len(prefix):]
+		if err := ValidateArchivePath(rel); err != nil {
+			return "", false, err
+		}
+		wantTarget := HomePlaceholder + "/.gemini/" + rel
+		if mf.TargetRel != wantTarget {
+			return "", false, fmt.Errorf("antigravity entry %q target_rel %q does not match required %q", mf.ArchivePath, mf.TargetRel, wantTarget)
+		}
+		agDef, _ := builtinFlowDefByID(FlowIDAntigravity)
+		optGrp, forcedSens, ok := matchBuiltinFlowRel(agDef, rel)
+		if !ok {
+			return "", false, fmt.Errorf("antigravity entry %q is outside built-in allowed paths", mf.ArchivePath)
+		}
+		if optGrp != "" {
+			if mf.OptInGroup != optGrp {
+				return "", false, fmt.Errorf("antigravity opt-in entry %q has mismatched opt_in_group %q (expected %q)", mf.ArchivePath, mf.OptInGroup, optGrp)
+			}
+			if !optInSelected(opts.IncludeOptIn, FlowIDAntigravity, optGrp) {
+				return "", false, fmt.Errorf("antigravity opt-in entry %q requires opt-in group %q", mf.ArchivePath, optGrp)
+			}
+		}
+		resolved, _, _, err := resolveBaseTargetRel(mf.TargetRel, env)
+		if err != nil {
+			return "", false, err
+		}
+		return resolved, mf.Sensitive || forcedSens, nil
+
+	case FlowIDClaude:
+		prefix := "files/claude/"
+		if !strings.HasPrefix(mf.ArchivePath, prefix) {
+			return "", false, fmt.Errorf("claude entry %q must have prefix %q", mf.ArchivePath, prefix)
+		}
+		rel := mf.ArchivePath[len(prefix):]
+		if err := ValidateArchivePath(rel); err != nil {
+			return "", false, err
+		}
+		wantTarget := HomePlaceholder + "/" + rel
+		if mf.TargetRel != wantTarget {
+			return "", false, fmt.Errorf("claude entry %q target_rel %q does not match required %q", mf.ArchivePath, mf.TargetRel, wantTarget)
+		}
+		clDef, _ := builtinFlowDefByID(FlowIDClaude)
+		optGrp, forcedSens, ok := matchBuiltinFlowRel(clDef, rel)
+		if !ok {
+			return "", false, fmt.Errorf("claude entry %q is outside built-in allowed paths", mf.ArchivePath)
+		}
+		if optGrp != "" {
+			if mf.OptInGroup != optGrp {
+				return "", false, fmt.Errorf("claude opt-in entry %q has mismatched opt_in_group %q (expected %q)", mf.ArchivePath, mf.OptInGroup, optGrp)
+			}
+			if !optInSelected(opts.IncludeOptIn, FlowIDClaude, optGrp) {
+				return "", false, fmt.Errorf("claude opt-in entry %q requires opt-in group %q", mf.ArchivePath, optGrp)
+			}
+		}
+		resolved, _, _, err := resolveBaseTargetRel(mf.TargetRel, env)
+		if err != nil {
+			return "", false, err
+		}
+		return resolved, mf.Sensitive || forcedSens, nil
+
+	case FlowIDPrism:
+		switch mf.ArchivePath {
+		case "prism/portable/dump.json":
+			if mf.TargetRel != "" && mf.TargetRel != PrismDataPlaceholder+"/portable/dump.json" {
+				return "", false, fmt.Errorf("prism portable dump target_rel %q is invalid", mf.TargetRel)
+			}
+			return "", true, nil
+		case "prism/full/data.db":
+			if mf.TargetRel != "" && mf.TargetRel != PrismDataPlaceholder+"/data.db" {
+				return "", false, fmt.Errorf("prism full data.db target_rel %q is invalid", mf.TargetRel)
+			}
+			return "", true, nil
+		case "prism/full/prism-config.db":
+			if mf.TargetRel != "" && mf.TargetRel != PrismDataPlaceholder+"/prism-config.db" {
+				return "", false, fmt.Errorf("prism full prism-config.db target_rel %q is invalid", mf.TargetRel)
+			}
+			return "", true, nil
+		}
+		if !strings.HasPrefix(mf.ArchivePath, "prism/media/") {
+			return "", false, fmt.Errorf("disallowed prism archive path %q", mf.ArchivePath)
+		}
+		rest := mf.ArchivePath[len("prism/media/"):]
+		idx := strings.IndexByte(rest, '/')
+		if idx <= 0 || idx >= len(rest)-1 {
+			return "", false, fmt.Errorf("invalid prism media archive path %q", mf.ArchivePath)
+		}
+		proj := rest[:idx]
+		if err := validatePrismProjectName(proj); err != nil {
+			return "", false, fmt.Errorf("invalid prism media project in %q: %w", mf.ArchivePath, err)
+		}
+		wantTarget := PrismDataPlaceholder + "/media/" + rest
+		if mf.TargetRel != wantTarget {
+			return "", false, fmt.Errorf("prism media entry %q target_rel %q does not match required %q", mf.ArchivePath, mf.TargetRel, wantTarget)
+		}
+		resolved, _, _, err := resolveBaseTargetRel(mf.TargetRel, env)
+		if err != nil {
+			return "", false, err
+		}
+		return resolved, mf.Sensitive, nil
+
+	case FlowIDCustomFlows:
+		if !strings.HasPrefix(mf.ArchivePath, "flows/") {
+			return "", false, fmt.Errorf("custom-flows entry %q must have prefix flows/", mf.ArchivePath)
+		}
+		name := mf.ArchivePath[len("flows/"):]
+		lower := strings.ToLower(name)
+		if strings.Contains(name, "/") || (!strings.HasSuffix(lower, ".yaml") && !strings.HasSuffix(lower, ".yml")) {
+			return "", false, fmt.Errorf("invalid custom flow archive path %q", mf.ArchivePath)
+		}
+		wantTarget := AppStatePlaceholder + "/flows/" + name
+		if mf.TargetRel != wantTarget {
+			return "", false, fmt.Errorf("custom flow %q target_rel %q does not match required %q", mf.ArchivePath, mf.TargetRel, wantTarget)
+		}
+		resolved, _, _, err := resolveBaseTargetRel(mf.TargetRel, env)
+		if err != nil {
+			return "", false, err
+		}
+		return resolved, mf.Sensitive, nil
+
+	default:
+		if !validFlowIDPattern.MatchString(mf.FlowID) || isReservedBuiltinFlowID(mf.FlowID) {
+			return "", false, fmt.Errorf("invalid custom flow_id %q", mf.FlowID)
+		}
+		if strings.HasPrefix(mf.ArchivePath, "prism/") || strings.HasPrefix(mf.ArchivePath, "flows/") {
+			return "", false, fmt.Errorf("custom flow %q cannot reference reserved archive prefix %q", mf.FlowID, mf.ArchivePath)
+		}
+		if mf.Category == "hook" {
+			hookPrefix := "files/" + mf.FlowID + "/_hook/"
+			if !strings.HasPrefix(mf.ArchivePath, hookPrefix) {
+				return "", false, fmt.Errorf("hook entry %q does not match flow %q", mf.ArchivePath, mf.FlowID)
+			}
+			rel := mf.ArchivePath[len(hookPrefix):]
+			if err := ValidateArchivePath(rel); err != nil {
+				return "", false, err
+			}
+			if mf.TargetRel != "_hook/"+rel {
+				return "", false, fmt.Errorf("hook entry %q target_rel %q mismatch", mf.ArchivePath, mf.TargetRel)
+			}
+			return "", mf.Sensitive, nil
+		}
+		flowPrefix := "files/" + mf.FlowID + "/"
+		if !strings.HasPrefix(mf.ArchivePath, flowPrefix) || strings.HasPrefix(mf.ArchivePath, flowPrefix+"_hook/") {
+			return "", false, fmt.Errorf("custom flow entry %q must have prefix %q", mf.ArchivePath, flowPrefix)
+		}
+		resolved, placeholder, rel, err := resolveBaseTargetRel(mf.TargetRel, env)
+		if err != nil {
+			return "", false, err
+		}
+		if placeholder == PrismDataPlaceholder {
+			return "", false, fmt.Errorf("custom flow %q cannot target %s", mf.FlowID, PrismDataPlaceholder)
+		}
+		if placeholder == AppStatePlaceholder && isProtectedAppStateRel(rel) {
+			return "", false, fmt.Errorf("custom flow %q cannot target protected app state path %q", mf.FlowID, mf.TargetRel)
+		}
+		if placeholder == HomePlaceholder && isSensitiveHomeRel(rel) {
+			return "", false, fmt.Errorf("custom flow %q cannot target sensitive home path %q", mf.FlowID, mf.TargetRel)
+		}
+		if isPathInProtectedAppState(resolved, env) {
+			return "", false, fmt.Errorf("custom flow %q cannot target protected app state path %q", mf.FlowID, mf.TargetRel)
+		}
+		if pf, exists := preExistingByID[mf.FlowID]; exists && pf.Root != "" {
+			pfRoot, _, rErr := resolveFlowRoot(pf.Root, env)
+			if rErr != nil {
+				return "", false, fmt.Errorf("resolving pre-installed custom flow %q root: %w", mf.FlowID, rErr)
+			}
+			if !isWithinBaseDir(pfRoot, resolved) {
+				return "", false, fmt.Errorf("custom flow %q target %q escapes pre-installed root %q", mf.FlowID, mf.TargetRel, pfRoot)
+			}
+		}
+		return resolved, mf.Sensitive, nil
+	}
 }
 
 func prismMediaProjectFromArchive(archivePath string) string {
@@ -861,27 +1132,28 @@ func prismMediaProjectFromArchive(archivePath string) string {
 	return rest[:idx]
 }
 
-func selectManifestFiles(mf Manifest, opts ImportOptions) ([]ManifestFile, map[string]ManifestFile, error) {
+func selectManifestFiles(mf Manifest, opts ImportOptions, env platform.Env, preExistingByID map[string]FlowDef) ([]ManifestFile, map[string]ManifestFile, error) {
 	flowFilter := makeStringSet(opts.Flows)
 	projFilter := makeStringSet(opts.PrismProjects)
 	for p := range projFilter {
-		if err := validatePrismProjectName(p); err != nil {
+		if err := validatePrismDBProjectName(p); err != nil {
 			return nil, nil, err
 		}
 	}
 
 	var selected []ManifestFile
 	byArchive := make(map[string]ManifestFile, len(mf.Files))
-	seen := make(map[string]bool, len(mf.Files))
+	seenArchive := make(map[string]bool, len(mf.Files))
+	seenTargets := make(map[string]bool, len(mf.Files))
 
 	for _, f := range mf.Files {
 		if err := ValidateArchivePath(f.ArchivePath); err != nil {
 			return nil, nil, err
 		}
-		if seen[f.ArchivePath] {
+		if seenArchive[f.ArchivePath] {
 			return nil, nil, fmt.Errorf("duplicate manifest file entry %q", f.ArchivePath)
 		}
-		seen[f.ArchivePath] = true
+		seenArchive[f.ArchivePath] = true
 
 		if len(flowFilter) > 0 && !flowFilter[f.FlowID] {
 			continue
@@ -896,6 +1168,25 @@ func selectManifestFiles(mf Manifest, opts ImportOptions) ([]ManifestFile, map[s
 					continue
 				}
 			}
+		}
+		if !isValidSHA256Hex(f.SHA256) {
+			return nil, nil, fmt.Errorf("manifest entry %q has missing or invalid sha256 digest", f.ArchivePath)
+		}
+		targetPath, forcedSens, err := resolveImportTargetPath(f, env, opts, preExistingByID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if forcedSens {
+			f.Sensitive = true
+		}
+		if isRegularFileTarget(f) {
+			if targetPath == "" {
+				return nil, nil, fmt.Errorf("manifest entry %q resolved to empty target path", f.ArchivePath)
+			}
+			if seenTargets[targetPath] {
+				return nil, nil, fmt.Errorf("duplicate resolved target path %q in manifest", targetPath)
+			}
+			seenTargets[targetPath] = true
 		}
 		selected = append(selected, f)
 		byArchive[f.ArchivePath] = f
@@ -927,6 +1218,12 @@ func Import(ctx context.Context, env platform.Env, opts ImportOptions) (*ImportR
 		return nil, err
 	}
 
+	preExistingFlows, _, _ := LoadUserFlows(env.FlowsDir(), env)
+	preExistingByID := make(map[string]FlowDef, len(preExistingFlows))
+	for _, pf := range preExistingFlows {
+		preExistingByID[pf.ID] = pf
+	}
+
 	br, err := OpenBundle(opts.BundlePath, opts.Password)
 	if err != nil {
 		return nil, err
@@ -934,7 +1231,7 @@ func Import(ctx context.Context, env platform.Env, opts ImportOptions) (*ImportR
 	defer br.Close()
 
 	manifest := br.Manifest
-	selectedList, selectedMap, err := selectManifestFiles(manifest, opts)
+	selectedList, selectedMap, err := selectManifestFiles(manifest, opts, env, preExistingByID)
 	if err != nil {
 		return nil, err
 	}
@@ -996,7 +1293,7 @@ func Import(ctx context.Context, env platform.Env, opts ImportOptions) (*ImportR
 		}
 
 		actualSHA := hex.EncodeToString(h.Sum(nil))
-		if mfEntry.SHA256 != "" && !strings.EqualFold(actualSHA, mfEntry.SHA256) {
+		if !isValidSHA256Hex(mfEntry.SHA256) || !strings.EqualFold(actualSHA, mfEntry.SHA256) {
 			return nil, fmt.Errorf("sha256 mismatch for archive entry %q: expected %s, got %s", entry.ArchivePath, mfEntry.SHA256, actualSHA)
 		}
 		verifiedEntries[entry.ArchivePath] = true
@@ -1032,7 +1329,7 @@ func Import(ctx context.Context, env platform.Env, opts ImportOptions) (*ImportR
 			if !isRegularFileTarget(mfEntry) {
 				continue
 			}
-			targetPath, rErr := resolveImportTargetPath(mfEntry, env)
+			targetPath, _, rErr := resolveImportTargetPath(mfEntry, env, opts, preExistingByID)
 			if rErr != nil {
 				return nil, rErr
 			}
@@ -1052,51 +1349,27 @@ func Import(ctx context.Context, env platform.Env, opts ImportOptions) (*ImportR
 		return res, nil
 	}
 
-	preExistingFlows, _, _ := LoadUserFlows(env.FlowsDir(), env)
-	preExistingByID := make(map[string]FlowDef, len(preExistingFlows))
-	for _, pf := range preExistingFlows {
-		preExistingByID[pf.ID] = pf
-	}
-
-	if err := env.MigrateLegacyStateDir(); err != nil {
-		return nil, fmt.Errorf("migrating legacy state directory: %w", err)
-	}
-
-	type resolvedWrite struct {
-		mf         ManifestFile
-		targetPath string
-		stagePath  string
-	}
-	var writes []resolvedWrite
-	var backupTargets []string
-
 	for _, mfEntry := range selectedList {
 		if !isRegularFileTarget(mfEntry) {
 			continue
 		}
-		targetPath, err := resolveImportTargetPath(mfEntry, env)
+		preTarget, _, err := resolveImportTargetPath(mfEntry, env, opts, preExistingByID)
 		if err != nil {
 			return nil, err
 		}
-		if err := backup.RejectSymlinkInChain(targetPath); err != nil {
+		if err := backup.RejectSymlinkInChain(preTarget); err != nil {
 			return nil, err
 		}
-		if info, lErr := os.Lstat(targetPath); lErr == nil {
+		if info, lErr := os.Lstat(preTarget); lErr == nil {
 			if info.Mode()&os.ModeSymlink != 0 {
-				return nil, fmt.Errorf("refusing to write through symlink target %s", targetPath)
+				return nil, fmt.Errorf("refusing to write through symlink target %s", preTarget)
 			}
 			if info.IsDir() {
-				return nil, fmt.Errorf("refusing to overwrite directory %s", targetPath)
+				return nil, fmt.Errorf("refusing to overwrite directory %s", preTarget)
 			}
 		} else if !os.IsNotExist(lErr) {
 			return nil, lErr
 		}
-		writes = append(writes, resolvedWrite{
-			mf:         mfEntry,
-			targetPath: targetPath,
-			stagePath:  stagedPaths[mfEntry.ArchivePath],
-		})
-		backupTargets = append(backupTargets, targetPath)
 	}
 
 	stagedDumpPath := stagedPaths["prism/portable/dump.json"]
@@ -1109,15 +1382,76 @@ func Import(ctx context.Context, env platform.Env, opts ImportOptions) (*ImportR
 		if prismDir == "" {
 			return nil, errors.New("empty prism data directory")
 		}
-		if err := backup.RejectSymlinkInChain(prismDir); err != nil {
+		if err := rejectSymlinkDir(prismDir); err != nil {
 			return nil, err
 		}
 		dataDBPath := filepath.Join(prismDir, "data.db")
-		if _, err := os.Lstat(dataDBPath); err == nil {
-			if err := CheckPrismDaemonActive(prismDir); err != nil {
-				return nil, err
-			}
+		cfgDBPath := filepath.Join(prismDir, "prism-config.db")
+		if err := rejectSymlinkDBFiles(dataDBPath); err != nil {
+			return nil, err
 		}
+		if err := rejectSymlinkDBFiles(cfgDBPath); err != nil {
+			return nil, err
+		}
+		if err := CheckPrismDaemonActive(prismDir); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := env.MigrateLegacyStateDir(); err != nil {
+		return nil, fmt.Errorf("migrating legacy state directory: %w", err)
+	}
+
+	type resolvedWrite struct {
+		mf         ManifestFile
+		targetPath string
+		stagePath  string
+		sensitive  bool
+	}
+	var writes []resolvedWrite
+	var backupTargets []string
+	seenFinalTargets := make(map[string]bool, len(selectedList))
+
+	for _, mfEntry := range selectedList {
+		if !isRegularFileTarget(mfEntry) {
+			continue
+		}
+		targetPath, forcedSens, err := resolveImportTargetPath(mfEntry, env, opts, preExistingByID)
+		if err != nil {
+			return nil, err
+		}
+		if seenFinalTargets[targetPath] {
+			return nil, fmt.Errorf("duplicate resolved target path %q", targetPath)
+		}
+		seenFinalTargets[targetPath] = true
+		if err := backup.RejectSymlinkInChain(targetPath); err != nil {
+			return nil, err
+		}
+		existed := false
+		if info, lErr := os.Lstat(targetPath); lErr == nil {
+			if info.Mode()&os.ModeSymlink != 0 {
+				return nil, fmt.Errorf("refusing to write through symlink target %s", targetPath)
+			}
+			if info.IsDir() {
+				return nil, fmt.Errorf("refusing to overwrite directory %s", targetPath)
+			}
+			existed = true
+		} else if !os.IsNotExist(lErr) {
+			return nil, lErr
+		}
+		writes = append(writes, resolvedWrite{
+			mf:         mfEntry,
+			targetPath: targetPath,
+			stagePath:  stagedPaths[mfEntry.ArchivePath],
+			sensitive:  mfEntry.Sensitive || forcedSens,
+		})
+		if !(existed && conflictMode == ConflictSkip) {
+			backupTargets = append(backupTargets, targetPath)
+		}
+	}
+
+	if willMutatePrism {
+		dataDBPath := filepath.Join(prismDir, "data.db")
 		cfgDBPath := filepath.Join(prismDir, "prism-config.db")
 		backupTargets = append(backupTargets,
 			dataDBPath, dataDBPath+"-wal", dataDBPath+"-shm",
@@ -1152,7 +1486,7 @@ func Import(ctx context.Context, env platform.Env, opts ImportOptions) (*ImportR
 		}
 
 		mode := os.FileMode(w.mf.Mode) & 0777
-		if w.mf.Sensitive {
+		if w.sensitive {
 			mode = 0600
 		} else if mode == 0 {
 			mode = 0644
@@ -1255,18 +1589,27 @@ func Import(ctx context.Context, env platform.Env, opts ImportOptions) (*ImportR
 			for _, mfEntry := range selectedList {
 				if mfEntry.FlowID == id && mfEntry.Category == "hook" && strings.HasPrefix(mfEntry.ArchivePath, prefix) {
 					rel := mfEntry.ArchivePath[len(prefix):]
-					if ValidateArchivePath(rel) != nil {
-						continue
+					if err := ValidateArchivePath(rel); err != nil {
+						_ = os.RemoveAll(inDir)
+						return nil, err
 					}
 					dst := filepath.Join(inDir, filepath.FromSlash(rel))
 					if !isWithinBaseDir(inDir, dst) {
-						continue
+						_ = os.RemoveAll(inDir)
+						return nil, fmt.Errorf("hook input path %q escapes staging directory", rel)
 					}
-					if f, oErr := os.Open(stagedPaths[mfEntry.ArchivePath]); oErr == nil {
-						_ = WriteStreamAtomic(dst, f, 0600)
-						_ = f.Close()
-						hasHookFiles = true
+					f, oErr := os.Open(stagedPaths[mfEntry.ArchivePath])
+					if oErr != nil {
+						_ = os.RemoveAll(inDir)
+						return nil, fmt.Errorf("opening staged hook file %s: %w", mfEntry.ArchivePath, oErr)
 					}
+					wErr := WriteStreamAtomic(dst, f, 0600)
+					_ = f.Close()
+					if wErr != nil {
+						_ = os.RemoveAll(inDir)
+						return nil, fmt.Errorf("staging hook input file %s: %w", rel, wErr)
+					}
+					hasHookFiles = true
 				}
 			}
 			flowPresent := hasHookFiles

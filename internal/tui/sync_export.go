@@ -290,9 +290,12 @@ func (m Model) submitExport() (tea.Model, tea.Cmd) {
 		kdf = *m.cfg.ExportKDFParams
 	}
 
+	pwBytes := []byte(st.password)
+	defer clear(pwBytes)
+
 	res, err := syncbundle.Export(context.Background(), m.cfg.Env, syncbundle.ExportOptions{
 		OutputPath:    resolvedOut,
-		Password:      []byte(st.password),
+		Password:      pwBytes,
 		KDFParams:     kdf,
 		SDLCVersion:   m.cfg.Version,
 		Flows:         flows,

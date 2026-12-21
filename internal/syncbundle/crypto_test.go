@@ -315,3 +315,46 @@ func TestCryptoFrameAndHeaderValidation(t *testing.T) {
 		t.Errorf("oversized frame error = %v, want ErrChunkTooLarge", err)
 	}
 }
+
+type failAfterNthWriter struct {
+	failAt int
+	calls  int
+	err    error
+}
+
+func (w *failAfterNthWriter) Write(p []byte) (int, error) {
+	w.calls++
+	if w.calls >= w.failAt {
+		return 0, w.err
+	}
+	return len(p), nil
+}
+
+func TestCryptoEncryptWriterLatchesWriteErrorWithoutResealing(t *testing.T) {
+	sentinel := errors.New("disk full")
+	fw := &failAfterNthWriter{failAt: 2, err: sentinel}
+	ew, err := NewEncryptWriter(fw, []byte("pw"), testKDFParams(1024))
+	if err != nil {
+		t.Fatalf("NewEncryptWriter error: %v", err)
+	}
+	chunk := bytes.Repeat([]byte("A"), 1024)
+	if _, err := ew.Write(chunk); err != nil {
+		t.Fatalf("first buffered Write should succeed: %v", err)
+	}
+	if _, err := ew.Write([]byte("B")); !errors.Is(err, sentinel) {
+		t.Fatalf("flush Write error = %v, want %v", err, sentinel)
+	}
+	callsAfterFail := fw.calls
+	if _, err := ew.Write([]byte("C")); !errors.Is(err, sentinel) {
+		t.Fatalf("subsequent Write error = %v, want %v", err, sentinel)
+	}
+	if err := ew.Close(); !errors.Is(err, sentinel) {
+		t.Fatalf("Close after write failure = %v, want %v", err, sentinel)
+	}
+	if err := ew.Close(); !errors.Is(err, sentinel) {
+		t.Fatalf("second Close after write failure = %v, want %v", err, sentinel)
+	}
+	if fw.calls != callsAfterFail {
+		t.Fatalf("underlying writer called %d times after failure (was %d); must not re-seal or write again", fw.calls, callsAfterFail)
+	}
+}
