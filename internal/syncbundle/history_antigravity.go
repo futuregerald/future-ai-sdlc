@@ -32,6 +32,13 @@ func copyRegularFileToTemp(srcPath, dstPath string) error {
 		return err
 	}
 	defer inF.Close()
+	openInfo, err := inF.Stat()
+	if err != nil {
+		return err
+	}
+	if !openInfo.Mode().IsRegular() {
+		return fmt.Errorf("refusing non-regular file %s", srcPath)
+	}
 
 	outF, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
 	if err != nil {
@@ -220,7 +227,10 @@ func isSafeSingleSegment(seg string) bool {
 	if seg == "" || seg == "." || seg == ".." {
 		return false
 	}
-	if strings.ContainsRune(seg, '\x00') || strings.Contains(seg, "/") || strings.Contains(seg, `\`) || strings.Contains(seg, "..") {
+	if strings.ContainsRune(seg, '\x00') || strings.Contains(seg, "/") || strings.Contains(seg, `\`) || strings.Contains(seg, "..") || strings.Contains(seg, ":") {
+		return false
+	}
+	if isWindowsReservedName(seg) {
 		return false
 	}
 	return true
@@ -301,6 +311,9 @@ func hasAntigravityBrainArtifacts(brainRoot, conversationID string) bool {
 		if !isWithinBaseDir(convDir, artPath) {
 			continue
 		}
+		if err := backup.RejectSymlinkInChain(artPath); err != nil {
+			continue
+		}
 		if fi, lErr := os.Lstat(artPath); lErr == nil && fi.Mode().IsRegular() && fi.Size() > 0 {
 			return true
 		}
@@ -309,9 +322,37 @@ func hasAntigravityBrainArtifacts(brainRoot, conversationID string) bool {
 }
 
 type agFTSData struct {
-	chunks    []string
-	workspace string
-	project   string
+	chunks     []string
+	totalBytes int
+	capped     bool
+	workspace  string
+	project    string
+}
+
+func appendBoundedFTSChunk(entry *agFTSData, content string) {
+	if entry.capped || strings.TrimSpace(content) == "" {
+		return
+	}
+	sepLen := 0
+	if len(entry.chunks) > 0 {
+		sepLen = 2
+	}
+	remaining := maxExtractedTextBytes - entry.totalBytes - sepLen
+	if remaining <= 0 {
+		entry.capped = true
+		return
+	}
+	if len(content) > remaining {
+		trimmed, _ := truncateUTF8(content, remaining)
+		if strings.TrimSpace(trimmed) != "" {
+			entry.chunks = append(entry.chunks, trimmed)
+			entry.totalBytes += sepLen + len(trimmed)
+		}
+		entry.capped = true
+		return
+	}
+	entry.chunks = append(entry.chunks, content)
+	entry.totalBytes += sepLen + len(content)
 }
 
 func loadAntigravityFTSData(db *sql.DB, idsOnly bool) (map[string]*agFTSData, error) {
@@ -326,25 +367,35 @@ func loadAntigravityFTSData(db *sql.DB, idsOnly bool) (map[string]*agFTSData, er
 		ftsOrder, _ = sqliteTableColumnOrder(db, "conversations_fts")
 	}
 
+	var ftsQueryErr error
 	if ftsExists && len(ftsOrder) > 0 {
 		cols := make(map[string]bool, len(ftsOrder))
 		for _, c := range ftsOrder {
 			cols[c] = true
 		}
 		if cols["conversation_id"] {
-			if ok := queryAntigravityFTSTable(db, cols, idsOnly, result); ok {
+			ftsQueryErr = queryAntigravityFTSTable(db, cols, idsOnly, result)
+			if ftsQueryErr == nil {
 				return result, nil
 			}
 		}
 	}
 
+	result = make(map[string]*agFTSData)
+
 	shadowExists, err := sqliteTableExists(db, "conversations_fts_content")
-	if err != nil || !shadowExists {
+	if err != nil {
+		return nil, err
+	}
+	if !shadowExists {
+		if ftsQueryErr != nil {
+			return nil, ftsQueryErr
+		}
 		return result, nil
 	}
 	shadowCols, err := sqliteTableColumns(db, "conversations_fts_content")
 	if err != nil {
-		return result, nil
+		return nil, err
 	}
 
 	colMap := make(map[string]string)
@@ -369,6 +420,9 @@ func loadAntigravityFTSData(db *sql.DB, idsOnly bool) (map[string]*agFTSData, er
 
 	convCol := colMap["conversation_id"]
 	if convCol == "" {
+		if ftsQueryErr != nil {
+			return nil, ftsQueryErr
+		}
 		return result, nil
 	}
 	contentCol := firstNonEmpty(colMap["content"], colMap["body"], colMap["text"])
@@ -377,6 +431,9 @@ func loadAntigravityFTSData(db *sql.DB, idsOnly bool) (map[string]*agFTSData, er
 	projCol := colMap["project"]
 
 	if idsOnly {
+		if contentCol == "" {
+			return result, nil
+		}
 		selWS := "''"
 		if wsCol != "" {
 			selWS = "COALESCE(" + wsCol + ", '')"
@@ -385,9 +442,10 @@ func loadAntigravityFTSData(db *sql.DB, idsOnly bool) (map[string]*agFTSData, er
 		if projCol != "" {
 			selProj = "COALESCE(" + projCol + ", '')"
 		}
-		rows, qErr := db.Query("SELECT COALESCE(" + convCol + ", ''), " + selWS + ", " + selProj + " FROM conversations_fts_content WHERE " + convCol + " IS NOT NULL AND " + convCol + " != ''")
+		nonEmptyFilter := "TRIM(COALESCE(" + contentCol + ", ''), ' ' || char(9) || char(10) || char(13)) != ''"
+		rows, qErr := db.Query("SELECT COALESCE(" + convCol + ", ''), " + selWS + ", " + selProj + " FROM conversations_fts_content WHERE " + convCol + " IS NOT NULL AND " + convCol + " != '' AND " + nonEmptyFilter)
 		if qErr != nil {
-			return result, nil
+			return nil, qErr
 		}
 		defer rows.Close()
 		for rows.Next() {
@@ -405,6 +463,9 @@ func loadAntigravityFTSData(db *sql.DB, idsOnly bool) (map[string]*agFTSData, er
 					entry.project = proj
 				}
 			}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
 		}
 		return result, nil
 	}
@@ -429,7 +490,7 @@ func loadAntigravityFTSData(db *sql.DB, idsOnly bool) (map[string]*agFTSData, er
 	q := "SELECT COALESCE(" + convCol + ", ''), " + selContent + ", " + selWS + ", " + selProj + " FROM conversations_fts_content " + orderClause
 	rows, qErr := db.Query(q)
 	if qErr != nil {
-		return result, nil
+		return nil, qErr
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -445,9 +506,7 @@ func loadAntigravityFTSData(db *sql.DB, idsOnly bool) (map[string]*agFTSData, er
 			entry = &agFTSData{}
 			result[cid] = entry
 		}
-		if strings.TrimSpace(content) != "" {
-			entry.chunks = append(entry.chunks, content)
-		}
+		appendBoundedFTSChunk(entry, content)
 		if entry.workspace == "" && strings.TrimSpace(ws) != "" {
 			entry.workspace = ws
 		}
@@ -455,16 +514,30 @@ func loadAntigravityFTSData(db *sql.DB, idsOnly bool) (map[string]*agFTSData, er
 			entry.project = proj
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 
-func queryAntigravityFTSTable(db *sql.DB, cols map[string]bool, idsOnly bool, out map[string]*agFTSData) bool {
+func queryAntigravityFTSTable(db *sql.DB, cols map[string]bool, idsOnly bool, out map[string]*agFTSData) error {
+	contentCol := ""
+	for _, cand := range []string{"content", "body", "text"} {
+		if cols[cand] {
+			contentCol = cand
+			break
+		}
+	}
 	if idsOnly {
+		if contentCol == "" {
+			return nil
+		}
 		selWS := colExprNotNull(cols, "workspace", "''")
 		selProj := colExprNotNull(cols, "project", "''")
-		rows, err := db.Query("SELECT COALESCE(conversation_id, ''), " + selWS + ", " + selProj + " FROM conversations_fts WHERE conversation_id IS NOT NULL AND conversation_id != ''")
+		nonEmptyFilter := "TRIM(COALESCE(" + contentCol + ", ''), ' ' || char(9) || char(10) || char(13)) != ''"
+		rows, err := db.Query("SELECT COALESCE(conversation_id, ''), " + selWS + ", " + selProj + " FROM conversations_fts WHERE conversation_id IS NOT NULL AND conversation_id != '' AND " + nonEmptyFilter)
 		if err != nil {
-			return false
+			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
@@ -483,16 +556,9 @@ func queryAntigravityFTSTable(db *sql.DB, cols map[string]bool, idsOnly bool, ou
 				}
 			}
 		}
-		return rows.Err() == nil
+		return rows.Err()
 	}
 
-	contentCol := ""
-	for _, cand := range []string{"content", "body", "text"} {
-		if cols[cand] {
-			contentCol = cand
-			break
-		}
-	}
 	selContent := "''"
 	if contentCol != "" {
 		selContent = "COALESCE(" + contentCol + ", '')"
@@ -507,7 +573,7 @@ func queryAntigravityFTSTable(db *sql.DB, cols map[string]bool, idsOnly bool, ou
 	q := "SELECT COALESCE(conversation_id, ''), " + selContent + ", " + selWS + ", " + selProj + " FROM conversations_fts " + orderClause
 	rows, err := db.Query(q)
 	if err != nil {
-		return false
+		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -523,9 +589,7 @@ func queryAntigravityFTSTable(db *sql.DB, cols map[string]bool, idsOnly bool, ou
 			entry = &agFTSData{}
 			out[cid] = entry
 		}
-		if strings.TrimSpace(content) != "" {
-			entry.chunks = append(entry.chunks, content)
-		}
+		appendBoundedFTSChunk(entry, content)
 		if entry.workspace == "" && strings.TrimSpace(ws) != "" {
 			entry.workspace = ws
 		}
@@ -533,7 +597,7 @@ func queryAntigravityFTSTable(db *sql.DB, cols map[string]bool, idsOnly bool, ou
 			entry.project = proj
 		}
 	}
-	return rows.Err() == nil
+	return rows.Err()
 }
 
 func firstNonEmpty(vals ...string) string {
@@ -577,7 +641,10 @@ func discoverAntigravityPortableHistory(env platform.Env) ([]PortableHistoryProj
 		return nil, 0, 0, err
 	}
 
-	ftsIDs, _ := loadAntigravityFTSData(db, true)
+	ftsIDs, err := loadAntigravityFTSData(db, true)
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("loading antigravity FTS index: %w", err)
+	}
 	brainRoot := filepath.Join(agDir, "brain")
 
 	q := "SELECT COALESCE(id, ''), " +
@@ -642,7 +709,7 @@ func discoverAntigravityPortableHistory(env platform.Env) ([]PortableHistoryProj
 	return out, totalItems, fi.Size(), nil
 }
 
-func extractAntigravityPortableHistory(env platform.Env) ([]portableHistoryRecord, []string, error) {
+func extractAntigravityPortableHistory(env platform.Env, includes, excludes []string) ([]portableHistoryRecord, []string, error) {
 	if env.HomeDir == "" {
 		return nil, nil, nil
 	}
@@ -678,7 +745,12 @@ func extractAntigravityPortableHistory(env platform.Env) ([]portableHistoryRecor
 		return nil, nil, err
 	}
 
-	ftsMap, _ := loadAntigravityFTSData(db, false)
+	var warnings []string
+	ftsMap, ftsErr := loadAntigravityFTSData(db, false)
+	if ftsErr != nil {
+		warnings = append(warnings, fmt.Sprintf("antigravity FTS transcript load failed (exporting summaries/artifacts only): %v", ftsErr))
+		ftsMap = make(map[string]*agFTSData)
+	}
 	brainRoot := filepath.Join(agDir, "brain")
 	goos := env.GOOS
 	if goos == "" {
@@ -697,7 +769,7 @@ func extractAntigravityPortableHistory(env platform.Env) ([]portableHistoryRecor
 		" FROM conversation_summaries"
 	rows, err := db.Query(q)
 	if err != nil {
-		return nil, nil, err
+		return nil, warnings, err
 	}
 	defer rows.Close()
 
@@ -710,12 +782,23 @@ func extractAntigravityPortableHistory(env platform.Env) ([]portableHistoryRecor
 		if id == "" {
 			continue
 		}
-		var transcript string
+		ftsEntry := ftsMap[id]
+		delete(ftsMap, id)
+
 		var ftsWS, ftsProj string
-		if ftsEntry := ftsMap[id]; ftsEntry != nil {
-			transcript = strings.TrimSpace(strings.Join(ftsEntry.chunks, "\n\n"))
+		if ftsEntry != nil {
 			ftsWS = ftsEntry.workspace
 			ftsProj = ftsEntry.project
+		}
+		ws := extractAntigravityWorkspace(wsURIs)
+		projSlug := resolveAntigravityProjectSlug(ws, ftsWS, ftsProj, projID)
+		if !matchHistoryProject(projSlug, includes, excludes) {
+			continue
+		}
+
+		var transcript string
+		if ftsEntry != nil {
+			transcript = strings.TrimSpace(strings.Join(ftsEntry.chunks, "\n\n"))
 		}
 		summaryText := strings.TrimSpace(summary)
 		if summaryText == "" {
@@ -726,33 +809,26 @@ func extractAntigravityPortableHistory(env platform.Env) ([]portableHistoryRecor
 			continue
 		}
 
-		ws := extractAntigravityWorkspace(wsURIs)
-		projSlug := resolveAntigravityProjectSlug(ws, ftsWS, ftsProj, projID)
-		normWS := ws
-		if normWS != "" {
-			if normBytes, changed := NormalizeHome([]byte(normWS), env.HomeDir, goos); changed {
-				normWS = string(normBytes)
-			}
-		}
+		normWS := normalizeWorkspaceHome(ws, env.HomeDir, goos)
 
 		createdAt, _ := parseFlexibleTimestamp(createdRaw)
 		updatedAt, ok := parseFlexibleTimestamp(updatedRaw)
 		if !ok {
 			updatedAt, ok = parseFlexibleTimestamp(lastInputRaw)
 		}
-		if !ok && !createdAt.IsZero() {
+		if !ok && isValidHistoryTime(createdAt) {
 			updatedAt = createdAt
 			ok = true
 		}
 		if !ok {
-			if !dbMtime.IsZero() && dbMtime.Year() > 1 {
+			if isValidHistoryTime(dbMtime) {
 				updatedAt = dbMtime
 			} else {
 				updatedAt = time.Unix(0, 0).UTC()
 			}
 		}
 
-		finalTitle := strings.TrimSpace(title)
+		finalTitle := truncateRunes(title, MaxHistoryTitleRunes)
 		if finalTitle == "" {
 			finalTitle = firstSnippetLine(summaryText, 80)
 		}
@@ -762,6 +838,7 @@ func extractAntigravityPortableHistory(env platform.Env) ([]portableHistoryRecor
 		if finalTitle == "" {
 			finalTitle = "Untitled Session"
 		}
+		finalTitle = truncateRunes(finalTitle, MaxHistoryTitleRunes)
 
 		recs = append(recs, portableHistoryRecord{
 			Harness:         FlowIDAntigravity,
@@ -777,9 +854,9 @@ func extractAntigravityPortableHistory(env platform.Env) ([]portableHistoryRecor
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, nil, err
+		return nil, warnings, err
 	}
-	return recs, nil, nil
+	return recs, warnings, nil
 }
 
 func firstSnippetLine(text string, maxRunes int) string {

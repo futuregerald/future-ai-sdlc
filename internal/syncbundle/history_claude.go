@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -111,24 +113,151 @@ func claudeRecordTimestamp(raw any) (time.Time, bool) {
 	case string:
 		return parseFlexibleTimestamp(v)
 	case float64:
-		return parseFlexibleTimestamp(fmt.Sprintf("%.0f", v))
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return time.Time{}, false
+		}
+		return parseFlexibleTimestamp(strconv.FormatFloat(v, 'f', -1, 64))
 	default:
 		return parseFlexibleTimestamp(fmt.Sprint(v))
 	}
 }
 
-func resolveClaudeProjectSlug(cwd, encodedParentDir string) string {
+func isASCIIAlnum(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+}
+
+func isEncodedHomeSep(b byte) bool {
+	return b == '-' || b == '_' || b == '.' || b == '/' || b == '\\' || b == ':'
+}
+
+func splitHomeTokens(homeDir string) []string {
+	var tokens []string
+	start := -1
+	for i := 0; i < len(homeDir); i++ {
+		if isASCIIAlnum(homeDir[i]) {
+			if start < 0 {
+				start = i
+			}
+		} else if start >= 0 {
+			tokens = append(tokens, homeDir[start:i])
+			start = -1
+		}
+	}
+	if start >= 0 {
+		tokens = append(tokens, homeDir[start:])
+	}
+	return tokens
+}
+
+func stripEncodedHomePrefix(encoded, homeDir, goos string) string {
+	trimmed := strings.TrimSpace(encoded)
+	if trimmed == "" || isRootOrEmptyHome(homeDir) {
+		return trimmed
+	}
+	homeTokens := splitHomeTokens(homeDir)
+	if len(homeTokens) == 0 {
+		return trimmed
+	}
+	caseInsensitive := isCaseInsensitiveOS(goos)
+	pos := 0
+	for pos < len(trimmed) && isEncodedHomeSep(trimmed[pos]) {
+		pos++
+	}
+	for idx, tok := range homeTokens {
+		if idx > 0 {
+			sepStart := pos
+			for pos < len(trimmed) && isEncodedHomeSep(trimmed[pos]) {
+				pos++
+			}
+			if pos == sepStart {
+				return trimmed
+			}
+		}
+		if pos+len(tok) > len(trimmed) {
+			return trimmed
+		}
+		seg := trimmed[pos : pos+len(tok)]
+		if caseInsensitive {
+			if !strings.EqualFold(seg, tok) {
+				return trimmed
+			}
+		} else if seg != tok {
+			return trimmed
+		}
+		pos += len(tok)
+	}
+	if pos < len(trimmed) && !isEncodedHomeSep(trimmed[pos]) {
+		return trimmed
+	}
+	for pos < len(trimmed) && isEncodedHomeSep(trimmed[pos]) {
+		pos++
+	}
+	return trimmed[pos:]
+}
+
+func resolveClaudeProjectSlug(cwd, encodedParentDir, homeDir, goos string) string {
 	if base := workspaceBasename(cwd); base != "" {
 		if slug := sanitizeHistorySlug(base, 64, ""); slug != "" {
 			return slug
 		}
 	}
-	if trimmed := strings.TrimSpace(encodedParentDir); trimmed != "" {
-		if slug := sanitizeHistorySlug(trimmed, 64, ""); slug != "" {
+	if stripped := stripEncodedHomePrefix(encodedParentDir, homeDir, goos); stripped != "" {
+		if slug := sanitizeHistorySlug(stripped, 64, ""); slug != "" {
 			return slug
 		}
 	}
 	return "general"
+}
+
+func extractCWDFromRawPrefix(prefix []byte) string {
+	key := []byte(`"cwd"`)
+	offset := 0
+	for {
+		idx := bytes.Index(prefix[offset:], key)
+		if idx < 0 {
+			return ""
+		}
+		pos := offset + idx + len(key)
+		for pos < len(prefix) && (prefix[pos] == ' ' || prefix[pos] == '\t' || prefix[pos] == '\r' || prefix[pos] == '\n') {
+			pos++
+		}
+		if pos >= len(prefix) || prefix[pos] != ':' {
+			offset = offset + idx + len(key)
+			continue
+		}
+		pos++
+		for pos < len(prefix) && (prefix[pos] == ' ' || prefix[pos] == '\t' || prefix[pos] == '\r' || prefix[pos] == '\n') {
+			pos++
+		}
+		if pos >= len(prefix) || prefix[pos] != '"' {
+			offset = pos
+			continue
+		}
+		start := pos
+		pos++
+		escaped := false
+		for pos < len(prefix) {
+			b := prefix[pos]
+			if escaped {
+				escaped = false
+			} else if b == '\\' {
+				escaped = true
+			} else if b == '"' {
+				var val string
+				if err := json.Unmarshal(prefix[start:pos+1], &val); err == nil {
+					if trimmed := strings.TrimSpace(val); trimmed != "" {
+						return trimmed
+					}
+				}
+				break
+			}
+			pos++
+		}
+		offset = pos + 1
+		if offset >= len(prefix) {
+			return ""
+		}
+	}
 }
 
 func walkClaudeJSONLFiles(projectsDir string, fn func(fullPath, parentEncoded string, fi os.FileInfo) error) error {
@@ -184,6 +313,10 @@ func discoverClaudePortableHistory(env platform.Env) ([]PortableHistoryProjectIn
 		return nil, 0, 0, nil
 	}
 	projectsDir := filepath.Join(env.HomeDir, ".claude", "projects")
+	goos := env.GOOS
+	if goos == "" {
+		goos = runtime.GOOS
+	}
 	projMap := make(map[string]*PortableHistoryProjectInfo)
 	totalItems := 0
 	var totalBytes int64
@@ -194,8 +327,9 @@ func discoverClaudePortableHistory(env platform.Env) ([]PortableHistoryProjectIn
 		if oErr != nil {
 			return nil
 		}
+		defer f.Close()
+
 		prefix, _ := io.ReadAll(io.LimitReader(f, scanPrefixBytes))
-		_ = f.Close()
 
 		fullRead := fi.Size() <= int64(len(prefix))
 		cwd := ""
@@ -203,23 +337,26 @@ func discoverClaudePortableHistory(env platform.Env) ([]PortableHistoryProjectIn
 		sawNonSidechain := false
 		sawAnyRecord := false
 
-		for _, rawLine := range bytes.Split(prefix, []byte("\n")) {
+		processLine := func(rawLine []byte) {
 			line := bytes.TrimSpace(rawLine)
 			if len(line) == 0 {
-				continue
+				return
 			}
 			var rec claudeJSONLRecord
 			if uErr := json.Unmarshal(line, &rec); uErr != nil {
-				continue
+				return
 			}
 			sawAnyRecord = true
 			if cwd == "" && strings.TrimSpace(rec.CWD) != "" {
 				cwd = strings.TrimSpace(rec.CWD)
 			}
-			if rec.IsMeta || rec.IsSidechain {
-				continue
+			if rec.IsSidechain {
+				return
 			}
 			sawNonSidechain = true
+			if rec.IsMeta {
+				return
+			}
 			role := rec.Type
 			if rec.Message != nil && rec.Message.Role != "" {
 				role = rec.Message.Role
@@ -231,6 +368,35 @@ func discoverClaudePortableHistory(env platform.Env) ([]PortableHistoryProjectIn
 			}
 		}
 
+		lastNL := bytes.LastIndexByte(prefix, '\n')
+		completePrefix := prefix
+		var tail []byte
+		if !fullRead {
+			if lastNL >= 0 {
+				completePrefix = prefix[:lastNL]
+				tail = prefix[lastNL+1:]
+			} else {
+				completePrefix = nil
+				tail = prefix
+			}
+		}
+		if len(completePrefix) > 0 {
+			for _, rawLine := range bytes.Split(completePrefix, []byte("\n")) {
+				processLine(rawLine)
+			}
+		}
+
+		if !fullRead && (cwd == "" || !sawAnyRecord) && len(tail) > 0 {
+			br := bufio.NewReaderSize(io.MultiReader(bytes.NewReader(tail), f), 64*1024)
+			fullLine, oversized, _ := readBoundedJSONLLine(br, MaxClaudeJSONLLineBytes)
+			if !oversized && len(fullLine) > 0 {
+				processLine(fullLine)
+			}
+		}
+		if cwd == "" {
+			cwd = extractCWDFromRawPrefix(prefix)
+		}
+
 		if fullRead && !hasUsableTurn {
 			return nil
 		}
@@ -238,7 +404,7 @@ func discoverClaudePortableHistory(env platform.Env) ([]PortableHistoryProjectIn
 			return nil
 		}
 
-		projSlug := resolveClaudeProjectSlug(cwd, parentEncoded)
+		projSlug := resolveClaudeProjectSlug(cwd, parentEncoded, env.HomeDir, goos)
 		p, ok := projMap[projSlug]
 		if !ok {
 			p = &PortableHistoryProjectInfo{Name: projSlug, Harness: FlowIDClaude}
@@ -268,7 +434,7 @@ func discoverClaudePortableHistory(env platform.Env) ([]PortableHistoryProjectIn
 	return out, totalItems, totalBytes, nil
 }
 
-func extractClaudePortableHistory(env platform.Env) ([]portableHistoryRecord, []string, error) {
+func extractClaudePortableHistory(env platform.Env, includes, excludes []string) ([]portableHistoryRecord, []string, error) {
 	if env.HomeDir == "" {
 		return nil, nil, nil
 	}
@@ -294,6 +460,8 @@ func extractClaudePortableHistory(env platform.Env) ([]portableHistoryRecord, []
 		var customTitle, aiTitle, summaryTitle, firstUserSnippet string
 		var createdAt, updatedAt time.Time
 		var turns []portableHistoryTurn
+		turnBytes := 0
+		turnsCapped := false
 		oversizedLines := 0
 
 		for {
@@ -308,6 +476,10 @@ func extractClaudePortableHistory(env platform.Env) ([]portableHistoryRecord, []
 					}
 					if cwd == "" && strings.TrimSpace(rec.CWD) != "" {
 						cwd = strings.TrimSpace(rec.CWD)
+						earlySlug := resolveClaudeProjectSlug(cwd, parentEncoded, env.HomeDir, goos)
+						if !matchHistoryProject(earlySlug, includes, excludes) {
+							return nil
+						}
 					}
 					if ts, ok := claudeRecordTimestamp(rec.Timestamp); ok {
 						if createdAt.IsZero() || ts.Before(createdAt) {
@@ -341,12 +513,30 @@ func extractClaudePortableHistory(env platform.Env) ([]portableHistoryRecord, []
 						if (role == "user" || role == "assistant") && rec.Message != nil {
 							text := extractClaudeMessageText(rec.Message.Content)
 							if text != "" {
-								turns = append(turns, portableHistoryTurn{
-									Role: role,
-									Text: text,
-								})
 								if role == "user" && firstUserSnippet == "" {
 									firstUserSnippet = firstSnippetLine(text, 80)
+								}
+								if !turnsCapped {
+									remaining := maxExtractedTextBytes - turnBytes
+									if remaining <= 0 {
+										turnsCapped = true
+									} else if len(text) > remaining {
+										trimmed, _ := truncateUTF8(text, remaining)
+										if strings.TrimSpace(trimmed) != "" {
+											turns = append(turns, portableHistoryTurn{
+												Role: role,
+												Text: trimmed,
+											})
+											turnBytes += len(trimmed)
+										}
+										turnsCapped = true
+									} else {
+										turns = append(turns, portableHistoryTurn{
+											Role: role,
+											Text: text,
+										})
+										turnBytes += len(text)
+									}
 								}
 							}
 						}
@@ -362,6 +552,11 @@ func extractClaudePortableHistory(env platform.Env) ([]portableHistoryRecord, []
 			}
 		}
 
+		projSlug := resolveClaudeProjectSlug(cwd, parentEncoded, env.HomeDir, goos)
+		if !matchHistoryProject(projSlug, includes, excludes) {
+			return nil
+		}
+
 		if oversizedLines > 0 {
 			warnings = append(warnings, fmt.Sprintf("skipped %d oversized JSONL line(s) (>32 MiB) in %s", oversizedLines, filepath.Base(fullPath)))
 		}
@@ -372,22 +567,19 @@ func extractClaudePortableHistory(env platform.Env) ([]portableHistoryRecord, []
 		if sessionID == "" {
 			sessionID = strings.TrimSuffix(filepath.Base(fullPath), filepath.Ext(fullPath))
 		}
-		if updatedAt.IsZero() {
-			if !fi.ModTime().IsZero() && fi.ModTime().Year() > 1 {
+		if !isValidHistoryTime(updatedAt) {
+			if isValidHistoryTime(fi.ModTime()) {
 				updatedAt = fi.ModTime().UTC()
 			} else {
 				updatedAt = time.Unix(0, 0).UTC()
 			}
 		}
 
-		title := firstNonEmpty(customTitle, aiTitle, summaryTitle, firstUserSnippet, "Untitled Session")
-		projSlug := resolveClaudeProjectSlug(cwd, parentEncoded)
-		normWS := cwd
-		if normWS != "" {
-			if normBytes, changed := NormalizeHome([]byte(normWS), env.HomeDir, goos); changed {
-				normWS = string(normBytes)
-			}
+		title := truncateRunes(firstNonEmpty(customTitle, aiTitle, summaryTitle, firstUserSnippet, "Untitled Session"), MaxHistoryTitleRunes)
+		if title == "" {
+			title = "Untitled Session"
 		}
+		normWS := normalizeWorkspaceHome(cwd, env.HomeDir, goos)
 
 		recs = append(recs, portableHistoryRecord{
 			Harness:         FlowIDClaude,

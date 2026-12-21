@@ -505,7 +505,18 @@ func (br *BundleReader) maxBytesForEntry(archivePath string) int64 {
 		return MaxFullDBEntryBytes
 	case "prism/portable/dump.json":
 		return MaxPortableDumpBytes
+	case "history/INDEX.md":
+		if br.maxEntryBytes > 0 && br.maxEntryBytes < MaxManifestBytes {
+			return br.maxEntryBytes
+		}
+		return MaxManifestBytes
 	default:
+		if strings.HasPrefix(archivePath, "history/") {
+			if br.maxEntryBytes > 0 && br.maxEntryBytes < MaxTranscriptBytes {
+				return br.maxEntryBytes
+			}
+			return MaxTranscriptBytes
+		}
 		return br.maxEntryBytes
 	}
 }

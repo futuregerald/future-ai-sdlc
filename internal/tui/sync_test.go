@@ -559,3 +559,78 @@ func TestExportImportWizardPortableHistoryFlow(t *testing.T) {
 		t.Fatalf("expected 0 portable history files imported when 0 history projects selected, got %d", mi.importState.result.PortableHistoryFiles)
 	}
 }
+
+func TestExportWizardMatchingHistoryProjectsPerHarnessAggregation(t *testing.T) {
+	cat, err := catalog.Load(catalog.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := makeTestEnv(t)
+
+	agDir := filepath.Join(env.HomeDir, ".gemini", "antigravity")
+	if err := os.MkdirAll(agDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(agDir, "conversation_summaries.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`
+		CREATE TABLE conversation_summaries (id TEXT PRIMARY KEY, title TEXT, preview TEXT, workspace_uris TEXT, updated_at TEXT);
+		INSERT INTO conversation_summaries VALUES
+			('ag-1', 'AG Shared 1', 'p1', 'file:///work/shared-app', '2026-04-01T00:00:00Z'),
+			('ag-2', 'AG Shared 2', 'p2', 'file:///work/shared-app', '2026-04-02T00:00:00Z'),
+			('ag-3', 'AG Only', 'p3', 'file:///work/ag-only', '2026-04-03T00:00:00Z');
+	`)
+	_ = db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	clDir := filepath.Join(env.HomeDir, ".claude", "projects", "-work-shared-app")
+	if err := os.MkdirAll(clDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(clDir, "c1.jsonl"), []byte(`{"type":"user","sessionId":"c1","cwd":"/work/shared-app","timestamp":"2026-04-04T00:00:00Z","message":{"role":"user","content":"Hi"}}`+"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(clDir, "c2.jsonl"), []byte(`{"type":"user","sessionId":"c2","cwd":"/work/cl-only","timestamp":"2026-04-04T00:00:00Z","message":{"role":"user","content":"Hi"}}`+"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := NewModel(Config{
+		Env:           env,
+		Catalog:       cat,
+		StartInExport: true,
+		Version:       "4.0.0",
+	})
+	st := m.exportState
+	st.subsetMode = true
+	st.selectedFlows[syncbundle.FlowIDAntigravity] = true
+	st.selectedFlows[syncbundle.FlowIDClaude] = true
+	st.selectedOptIns[syncbundle.FlowIDClaude+":"+syncbundle.OptInPortableHistory] = true
+
+	clOnlyProjs := st.matchingHistoryProjects()
+	if len(clOnlyProjs) != 2 {
+		t.Fatalf("expected 2 claude projects (cl-only, shared-app), got %+v", clOnlyProjs)
+	}
+	for _, p := range clOnlyProjs {
+		if p.Name == "ag-only" {
+			t.Fatalf("unchecked antigravity project must not appear: %+v", clOnlyProjs)
+		}
+		if p.Name == "shared-app" && p.TranscriptCount != 1 {
+			t.Fatalf("expected shared-app TranscriptCount=1 when only claude checked, got %d", p.TranscriptCount)
+		}
+	}
+
+	st.selectedOptIns[syncbundle.FlowIDAntigravity+":"+syncbundle.OptInPortableHistory] = true
+	bothProjs := st.matchingHistoryProjects()
+	if len(bothProjs) != 3 {
+		t.Fatalf("expected 3 projects when both harnesses checked, got %+v", bothProjs)
+	}
+	for _, p := range bothProjs {
+		if p.Name == "shared-app" && p.TranscriptCount != 3 {
+			t.Fatalf("expected shared-app TranscriptCount=3 when both checked, got %d", p.TranscriptCount)
+		}
+	}
+}

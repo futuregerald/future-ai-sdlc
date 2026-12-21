@@ -569,7 +569,9 @@ func Export(ctx context.Context, env platform.Env, opts ExportOptions) (*ExportR
 				}
 			}
 		}
-	} else if len(opts.HistoryProjects) > 0 || len(opts.HistoryExclude) > 0 {
+	} else if (len(opts.HistoryProjects) > 0 || len(opts.HistoryExclude) > 0) &&
+		!optInSelected(opts.IncludeOptIn, FlowIDAntigravity, OptInPortableHistory) &&
+		!optInSelected(opts.IncludeOptIn, FlowIDClaude, OptInPortableHistory) {
 		warnings = append(warnings, "--history-projects / --history-exclude ignored because portable-history opt-in is not enabled")
 	}
 
@@ -877,15 +879,152 @@ func PreviewImport(bundlePath string, password []byte) (*ImportPreview, error) {
 	if err != nil {
 		return nil, err
 	}
+	if mf.PortableHistory != nil {
+		for _, p := range mf.PortableHistory.Projects {
+			if !IsValidHistoryProjectName(p.Name) {
+				return nil, fmt.Errorf("invalid portable-history project name %q in manifest", p.Name)
+			}
+		}
+	}
+
+	flowByID := make(map[string]*ManifestFlow, len(mf.Flows))
+	flowOrder := make([]string, 0, len(mf.Flows))
+	flowOptInSets := make(map[string]map[string]bool, len(mf.Flows))
+	for _, fl := range mf.Flows {
+		if _, exists := flowByID[fl.ID]; exists {
+			continue
+		}
+		cp := ManifestFlow{
+			ID:      fl.ID,
+			Name:    fl.Name,
+			Builtin: fl.Builtin,
+		}
+		flowByID[fl.ID] = &cp
+		flowOrder = append(flowOrder, fl.ID)
+		flowOptInSets[fl.ID] = make(map[string]bool)
+	}
+
+	phHarnessSet := make(map[string]bool)
+	phProjMap := make(map[string]*PortableHistoryProjectInfo)
+	phProjHarnesses := make(map[string]map[string]bool)
+	phTranscriptCount := 0
+	var phTotalBytes int64
+
 	var totalBytes int64
 	for _, f := range mf.Files {
+		if f.Size < 0 {
+			return nil, fmt.Errorf("manifest entry %q has negative size %d", f.ArchivePath, f.Size)
+		}
 		totalBytes += f.Size
+
+		fl, exists := flowByID[f.FlowID]
+		if !exists {
+			name := f.FlowID
+			builtin := false
+			if def, ok := builtinFlowDefByID(f.FlowID); ok {
+				name = def.Name
+				builtin = def.Builtin
+			}
+			fl = &ManifestFlow{
+				ID:      f.FlowID,
+				Name:    name,
+				Builtin: builtin,
+			}
+			flowByID[f.FlowID] = fl
+			flowOrder = append(flowOrder, f.FlowID)
+			flowOptInSets[f.FlowID] = make(map[string]bool)
+		}
+		fl.FileCount++
+		fl.TotalBytes += f.Size
+		if f.OptInGroup != "" {
+			if !validFlowIDPattern.MatchString(f.OptInGroup) {
+				return nil, fmt.Errorf("invalid opt_in_group %q on manifest entry %q", f.OptInGroup, f.ArchivePath)
+			}
+			flowOptInSets[f.FlowID][f.OptInGroup] = true
+		}
+
+		isHistory := strings.HasPrefix(f.ArchivePath, "history/") ||
+			f.Category == CategoryPortableHistory ||
+			f.Category == CategoryPortableHistoryIndex
+		if isHistory {
+			proj, isIdx, pErr := validatePortableHistoryArchivePath(f.ArchivePath, f.FlowID)
+			if pErr != nil {
+				return nil, pErr
+			}
+			flowOptInSets[f.FlowID][OptInPortableHistory] = true
+			if !isIdx {
+				if !IsValidHistoryProjectName(proj) {
+					return nil, fmt.Errorf("invalid portable-history project name %q in %q", proj, f.ArchivePath)
+				}
+				phTranscriptCount++
+				phTotalBytes += f.Size
+				phHarnessSet[f.FlowID] = true
+				pInfo, ok := phProjMap[proj]
+				if !ok {
+					pInfo = &PortableHistoryProjectInfo{Name: proj}
+					phProjMap[proj] = pInfo
+					phProjHarnesses[proj] = make(map[string]bool)
+				}
+				pInfo.TranscriptCount++
+				pInfo.EstimatedBytes += f.Size
+				phProjHarnesses[proj][f.FlowID] = true
+			}
+		}
 	}
+
+	reconciledFlows := make([]ManifestFlow, 0, len(flowOrder))
+	for _, id := range flowOrder {
+		fl := flowByID[id]
+		if optSet := flowOptInSets[id]; len(optSet) > 0 {
+			groups := make([]string, 0, len(optSet))
+			for g := range optSet {
+				groups = append(groups, g)
+			}
+			sort.Strings(groups)
+			fl.OptInGroups = groups
+		}
+		reconciledFlows = append(reconciledFlows, *fl)
+	}
+
+	var reconciledPH *PortableHistoryManifest
+	if phTranscriptCount > 0 {
+		harnesses := make([]string, 0, len(phHarnessSet))
+		for h := range phHarnessSet {
+			harnesses = append(harnesses, h)
+		}
+		sort.Strings(harnesses)
+
+		projList := make([]PortableHistoryProjectInfo, 0, len(phProjMap))
+		for name, info := range phProjMap {
+			if hs := phProjHarnesses[name]; len(hs) == 1 {
+				for h := range hs {
+					info.Harness = h
+				}
+			}
+			projList = append(projList, *info)
+		}
+		sort.Slice(projList, func(i, j int) bool {
+			return projList[i].Name < projList[j].Name
+		})
+
+		truncatedCount := 0
+		if mf.PortableHistory != nil && mf.PortableHistory.TruncatedCount > 0 {
+			truncatedCount = mf.PortableHistory.TruncatedCount
+		}
+		reconciledPH = &PortableHistoryManifest{
+			Harnesses:       harnesses,
+			Projects:        projList,
+			TranscriptCount: phTranscriptCount,
+			TotalBytes:      phTotalBytes,
+			TruncatedCount:  truncatedCount,
+		}
+	}
+
 	return &ImportPreview{
 		Manifest:        *mf,
-		Flows:           mf.Flows,
+		Flows:           reconciledFlows,
 		Prism:           mf.Prism,
-		PortableHistory: mf.PortableHistory,
+		PortableHistory: reconciledPH,
 		CustomFlows:     mf.CustomFlows,
 		TotalFiles:      len(mf.Files),
 		TotalBytes:      totalBytes,
@@ -967,19 +1106,24 @@ func isProtectedAppStateRel(rel string) bool {
 	return false
 }
 
+func targetMapKey(targetPath, goos string) string {
+	clean := filepath.Clean(targetPath)
+	if isCaseInsensitiveOS(goos) {
+		return strings.ToLower(clean)
+	}
+	return clean
+}
+
 func isPathInProtectedAppState(resolved string, env platform.Env) bool {
-	for _, stateDir := range []string{env.AppStateDir(), env.LegacyAppStateDir()} {
+	for _, stateDir := range []string{env.CanonicalAppStateDir(), env.AppStateDir(), env.LegacyAppStateDir()} {
 		if stateDir == "" {
 			continue
 		}
-		if !isWithinBaseDir(stateDir, resolved) {
+		rel, ok := relWithinBaseDirForOS(stateDir, resolved, env.GOOS)
+		if !ok {
 			continue
 		}
-		rel, err := filepath.Rel(stateDir, resolved)
-		if err != nil {
-			continue
-		}
-		if isProtectedAppStateRel(filepath.ToSlash(rel)) {
+		if isProtectedAppStateRel(rel) {
 			return true
 		}
 	}
@@ -1266,10 +1410,15 @@ func selectManifestFiles(mf Manifest, opts ImportOptions, env platform.Env, preE
 	byArchive := make(map[string]ManifestFile, len(mf.Files))
 	seenArchive := make(map[string]bool, len(mf.Files))
 	seenTargets := make(map[string]bool, len(mf.Files))
+	portableHistoryCount := 0
+	var portableHistoryTotalBytes int64
 
 	for _, f := range mf.Files {
 		if err := ValidateArchivePath(f.ArchivePath); err != nil {
 			return nil, nil, err
+		}
+		if f.Size < 0 {
+			return nil, nil, fmt.Errorf("manifest entry %q has negative size %d", f.ArchivePath, f.Size)
 		}
 		if seenArchive[f.ArchivePath] {
 			return nil, nil, fmt.Errorf("duplicate manifest file entry %q", f.ArchivePath)
@@ -1307,6 +1456,23 @@ func selectManifestFiles(mf Manifest, opts ImportOptions, env platform.Env, preE
 		if err != nil {
 			return nil, nil, err
 		}
+		if f.Category == CategoryPortableHistoryIndex || f.ArchivePath == "history/INDEX.md" {
+			if f.Size > MaxManifestBytes {
+				return nil, nil, fmt.Errorf("portable-history index %q size %d exceeds maximum %d", f.ArchivePath, f.Size, MaxManifestBytes)
+			}
+		} else if f.Category == CategoryPortableHistory {
+			if f.Size > MaxTranscriptBytes {
+				return nil, nil, fmt.Errorf("portable-history entry %q size %d exceeds maximum %d", f.ArchivePath, f.Size, MaxTranscriptBytes)
+			}
+			portableHistoryCount++
+			if portableHistoryCount > MaxPortableHistoryEntries {
+				return nil, nil, fmt.Errorf("portable-history entry count %d exceeds maximum %d", portableHistoryCount, MaxPortableHistoryEntries)
+			}
+			if f.Size > MaxPortableHistoryTotalBytes-portableHistoryTotalBytes {
+				return nil, nil, fmt.Errorf("portable-history total size exceeds maximum %d", MaxPortableHistoryTotalBytes)
+			}
+			portableHistoryTotalBytes += f.Size
+		}
 		if forcedSens {
 			f.Sensitive = true
 		}
@@ -1314,10 +1480,11 @@ func selectManifestFiles(mf Manifest, opts ImportOptions, env platform.Env, preE
 			if targetPath == "" {
 				return nil, nil, fmt.Errorf("manifest entry %q resolved to empty target path", f.ArchivePath)
 			}
-			if seenTargets[targetPath] {
+			tKey := targetMapKey(targetPath, env.GOOS)
+			if seenTargets[tKey] {
 				return nil, nil, fmt.Errorf("duplicate resolved target path %q in manifest", targetPath)
 			}
-			seenTargets[targetPath] = true
+			seenTargets[tKey] = true
 		}
 		selected = append(selected, f)
 		byArchive[f.ArchivePath] = f
@@ -1389,6 +1556,7 @@ func Import(ctx context.Context, env platform.Env, opts ImportOptions) (*ImportR
 	stagedPaths := make(map[string]string, len(selectedMap))
 	verifiedEntries := make(map[string]bool, len(selectedMap))
 	entryIdx := 0
+	var actualPortableHistoryBytes int64
 
 	for {
 		entry, nextErr := br.Next()
@@ -1406,10 +1574,18 @@ func Import(ctx context.Context, env platform.Env, opts ImportOptions) (*ImportR
 			continue
 		}
 
+		if entry.Size != mfEntry.Size {
+			return nil, fmt.Errorf("archive entry %q size %d does not match manifest size %d", entry.ArchivePath, entry.Size, mfEntry.Size)
+		}
+
+		isIndexEntry := mfEntry.Category == CategoryPortableHistoryIndex || mfEntry.ArchivePath == "history/INDEX.md"
 		h := sha256.New()
-		if opts.DryRun {
-			if _, err := io.Copy(h, entry.Reader); err != nil {
-				return nil, err
+		var copiedBytes int64
+		if opts.DryRun || isIndexEntry {
+			var copyErr error
+			copiedBytes, copyErr = io.Copy(h, entry.Reader)
+			if copyErr != nil {
+				return nil, copyErr
 			}
 		} else {
 			entryIdx++
@@ -1418,7 +1594,8 @@ func Import(ctx context.Context, env platform.Env, opts ImportOptions) (*ImportR
 			if err != nil {
 				return nil, err
 			}
-			_, copyErr := io.Copy(io.MultiWriter(outF, h), entry.Reader)
+			var copyErr error
+			copiedBytes, copyErr = io.Copy(io.MultiWriter(outF, h), entry.Reader)
 			closeErr := outF.Close()
 			if copyErr != nil {
 				return nil, copyErr
@@ -1427,6 +1604,23 @@ func Import(ctx context.Context, env platform.Env, opts ImportOptions) (*ImportR
 				return nil, closeErr
 			}
 			stagedPaths[entry.ArchivePath] = stageFile
+		}
+
+		if copiedBytes != mfEntry.Size {
+			return nil, fmt.Errorf("archive entry %q read %d bytes, expected manifest size %d", entry.ArchivePath, copiedBytes, mfEntry.Size)
+		}
+		if isIndexEntry {
+			if copiedBytes > MaxManifestBytes {
+				return nil, fmt.Errorf("portable-history index %q size %d exceeds maximum %d", entry.ArchivePath, copiedBytes, MaxManifestBytes)
+			}
+		} else if mfEntry.Category == CategoryPortableHistory {
+			if copiedBytes > MaxTranscriptBytes {
+				return nil, fmt.Errorf("portable-history entry %q size %d exceeds maximum %d", entry.ArchivePath, copiedBytes, MaxTranscriptBytes)
+			}
+			if copiedBytes > MaxPortableHistoryTotalBytes-actualPortableHistoryBytes {
+				return nil, fmt.Errorf("portable-history total imported size exceeds maximum %d", MaxPortableHistoryTotalBytes)
+			}
+			actualPortableHistoryBytes += copiedBytes
 		}
 
 		actualSHA := hex.EncodeToString(h.Sum(nil))
@@ -1614,10 +1808,11 @@ func Import(ctx context.Context, env platform.Env, opts ImportOptions) (*ImportR
 		if err != nil {
 			return nil, err
 		}
-		if seenFinalTargets[targetPath] {
+		tKey := targetMapKey(targetPath, env.GOOS)
+		if seenFinalTargets[tKey] {
 			return nil, fmt.Errorf("duplicate resolved target path %q", targetPath)
 		}
-		seenFinalTargets[targetPath] = true
+		seenFinalTargets[tKey] = true
 		if err := backup.RejectSymlinkInChain(targetPath); err != nil {
 			return nil, err
 		}

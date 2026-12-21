@@ -151,6 +151,10 @@ func (e Env) appStateDirForName(name string) string {
 	return cleanForOS(cleanOS, joined)
 }
 
+func (e Env) CanonicalAppStateDir() string {
+	return e.appStateDirForName("sdlc")
+}
+
 func (e Env) LegacyAppStateDir() string {
 	return e.appStateDirForName("skill-installer")
 }
@@ -170,7 +174,7 @@ func isRealDirNoSymlinks(dir string) bool {
 }
 
 func (e Env) AppStateDir() string {
-	canonical := e.appStateDirForName("sdlc")
+	canonical := e.CanonicalAppStateDir()
 	if e.GOOS == runtime.GOOS {
 		legacy := e.LegacyAppStateDir()
 		if canonical != "" && legacy != "" && isAbsForOS(canonical) && isAbsForOS(legacy) {
@@ -186,7 +190,7 @@ func (e Env) MigrateLegacyStateDir() error {
 	if e.GOOS != runtime.GOOS {
 		return nil
 	}
-	canonical := e.appStateDirForName("sdlc")
+	canonical := e.CanonicalAppStateDir()
 	legacy := e.LegacyAppStateDir()
 	if canonical == "" || legacy == "" || !isAbsForOS(canonical) || !isAbsForOS(legacy) || hasDotDotSegment(canonical) || hasDotDotSegment(legacy) {
 		return fmt.Errorf("refusing to migrate state dir with invalid path")

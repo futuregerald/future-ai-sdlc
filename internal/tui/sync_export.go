@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -108,7 +109,8 @@ func (st *exportWizardState) matchingHistoryProjects() []syncbundle.PortableHist
 	if st == nil || st.discovery == nil || !st.subsetMode {
 		return nil
 	}
-	allowed := make(map[string]bool)
+	projMap := make(map[string]*syncbundle.PortableHistoryProjectInfo)
+	projHarnesses := make(map[string]map[string]bool)
 	for _, df := range st.discovery.Flows {
 		if !st.selectedFlows[df.Def.ID] {
 			continue
@@ -117,22 +119,39 @@ func (st *exportWizardState) matchingHistoryProjects() []syncbundle.PortableHist
 			continue
 		}
 		for _, opt := range df.OptIns {
-			if opt.Group.ID == syncbundle.OptInPortableHistory {
-				for _, p := range opt.Projects {
-					allowed[p] = true
+			if opt.Group.ID != syncbundle.OptInPortableHistory {
+				continue
+			}
+			for _, p := range opt.ProjectInfos {
+				agg, ok := projMap[p.Name]
+				if !ok {
+					agg = &syncbundle.PortableHistoryProjectInfo{Name: p.Name}
+					projMap[p.Name] = agg
+					projHarnesses[p.Name] = make(map[string]bool)
+				}
+				agg.TranscriptCount += p.TranscriptCount
+				agg.EstimatedBytes += p.EstimatedBytes
+				if p.Harness != "" {
+					projHarnesses[p.Name][p.Harness] = true
 				}
 			}
 		}
 	}
-	if len(allowed) == 0 {
+	if len(projMap) == 0 {
 		return nil
 	}
-	var out []syncbundle.PortableHistoryProjectInfo
-	for _, p := range st.discovery.PortableHistoryProjects {
-		if allowed[p.Name] {
-			out = append(out, p)
+	out := make([]syncbundle.PortableHistoryProjectInfo, 0, len(projMap))
+	for name, info := range projMap {
+		if hs := projHarnesses[name]; len(hs) == 1 {
+			for h := range hs {
+				info.Harness = h
+			}
 		}
+		out = append(out, *info)
 	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Name < out[j].Name
+	})
 	return out
 }
 

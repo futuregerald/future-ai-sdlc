@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -93,12 +94,13 @@ type DiscoveredFile struct {
 }
 
 type DiscoveredOptIn struct {
-	Group      OptInGroup
-	Files      []DiscoveredFile
-	TotalBytes int64
-	Synthetic  bool
-	ItemCount  int
-	Projects   []string
+	Group        OptInGroup
+	Files        []DiscoveredFile
+	TotalBytes   int64
+	Synthetic    bool
+	ItemCount    int
+	Projects     []string
+	ProjectInfos []PortableHistoryProjectInfo
 }
 
 type DiscoveredFlow struct {
@@ -425,6 +427,46 @@ func pathHasDotDot(p string) bool {
 		}
 	}
 	return false
+}
+
+func isCaseInsensitiveOS(goos string) bool {
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	return goos == "darwin" || goos == "windows"
+}
+
+func normalizePathForCompare(p, goos string) string {
+	slashed := strings.ReplaceAll(p, `\`, "/")
+	prefix := ""
+	if len(slashed) >= 2 && slashed[1] == ':' && ((slashed[0] >= 'A' && slashed[0] <= 'Z') || (slashed[0] >= 'a' && slashed[0] <= 'z')) {
+		prefix = slashed[:2]
+		slashed = slashed[2:]
+		if slashed == "" {
+			slashed = "/"
+		}
+	}
+	cleaned := prefix + path.Clean(slashed)
+	if isCaseInsensitiveOS(goos) {
+		cleaned = strings.ToLower(cleaned)
+	}
+	return cleaned
+}
+
+func relWithinBaseDirForOS(baseDir, candidate, goos string) (string, bool) {
+	if baseDir == "" || candidate == "" {
+		return "", false
+	}
+	b := normalizePathForCompare(baseDir, goos)
+	c := normalizePathForCompare(candidate, goos)
+	if b == c {
+		return ".", true
+	}
+	prefix := strings.TrimRight(b, "/") + "/"
+	if !strings.HasPrefix(c, prefix) {
+		return "", false
+	}
+	return c[len(prefix):], true
 }
 
 func isWithinBaseDir(baseDir, candidate string) bool {

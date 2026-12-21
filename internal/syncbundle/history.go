@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"math"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -28,6 +30,8 @@ const (
 	MaxBrainArtifactBytes        = 256 * 1024
 	MaxClaudeJSONLLineBytes      = 32 * 1024 * 1024
 	MaxIndexFrontmatterScanBytes = 16 * 1024
+	MaxHistoryTitleRunes         = 200
+	maxExtractedTextBytes        = MaxTranscriptBytes + 4096
 )
 
 var (
@@ -138,10 +142,62 @@ func sanitizeHistorySlugInternal(raw string, maxLen int, fallback string, allowD
 		s = strings.TrimRight(s, "-.")
 	}
 	s = strings.TrimLeft(s, "-._")
+	if isWindowsReservedName(s) {
+		s = "p-" + s
+		if maxLen > 0 && len(s) > maxLen {
+			s = strings.TrimRight(s[:maxLen], "-.")
+		}
+	}
 	if s == "" {
 		return fallback
 	}
 	return s
+}
+
+func IsValidHistoryProjectName(name string) bool {
+	return validHistoryProjectPattern.MatchString(name) &&
+		!strings.Contains(name, "..") &&
+		!strings.HasSuffix(name, ".") &&
+		!isWindowsReservedName(name)
+}
+
+func truncateRunes(s string, maxRunes int) string {
+	trimmed := strings.TrimSpace(s)
+	if maxRunes <= 0 {
+		return ""
+	}
+	r := []rune(trimmed)
+	if len(r) <= maxRunes {
+		return trimmed
+	}
+	return strings.TrimSpace(string(r[:maxRunes]))
+}
+
+func isValidHistoryTime(t time.Time) bool {
+	return !t.IsZero() && t.Year() > 1 && t.Year() <= 9999
+}
+
+func normalizeWorkspaceHome(ws, homeDir, goos string) string {
+	if ws == "" {
+		return ""
+	}
+	if normBytes, changed := NormalizeHome([]byte(ws), homeDir, goos); changed {
+		return string(normBytes)
+	}
+	if !isCaseInsensitiveOS(goos) || isRootOrEmptyHome(homeDir) {
+		return ws
+	}
+	normWS := strings.ReplaceAll(ws, `\`, "/")
+	normHome := strings.TrimRight(strings.ReplaceAll(homeDir, `\`, "/"), "/")
+	if normHome == "" {
+		return ws
+	}
+	lowerWS := strings.ToLower(normWS)
+	lowerHome := strings.ToLower(normHome)
+	if strings.HasPrefix(lowerWS, lowerHome) && (len(normWS) == len(normHome) || normWS[len(normHome)] == '/') {
+		return HomePlaceholder + normWS[len(normHome):]
+	}
+	return ws
 }
 
 func sanitizeHistorySlug(raw string, maxLen int, fallback string) string {
@@ -243,25 +299,53 @@ func parseFlexibleTimestamp(raw string) (time.Time, bool) {
 	}
 	for _, layout := range layouts {
 		if t, err := time.Parse(layout, s); err == nil {
-			if !t.IsZero() && t.Year() > 1 {
+			if isValidHistoryTime(t) {
 				return t.UTC(), true
 			}
 			return time.Time{}, false
 		}
 	}
 	if n, err := strconv.ParseInt(s, 10, 64); err == nil && n > 0 {
-		if n >= 100000000000 {
-			return time.UnixMilli(n).UTC(), true
+		var t time.Time
+		switch {
+		case n >= 100000000000000000:
+			t = time.Unix(0, n).UTC()
+		case n >= 100000000000000:
+			t = time.UnixMicro(n).UTC()
+		case n >= 100000000000:
+			t = time.UnixMilli(n).UTC()
+		default:
+			t = time.Unix(n, 0).UTC()
 		}
-		return time.Unix(n, 0).UTC(), true
+		if isValidHistoryTime(t) {
+			return t, true
+		}
+		return time.Time{}, false
 	}
-	if f, err := strconv.ParseFloat(s, 64); err == nil && f > 0 {
-		if f >= 1e11 {
-			return time.UnixMilli(int64(f)).UTC(), true
+	if f, err := strconv.ParseFloat(s, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) && f > 0 {
+		var t time.Time
+		switch {
+		case f >= 1e17:
+			if f >= float64(math.MaxInt64) {
+				return time.Time{}, false
+			}
+			t = time.Unix(0, int64(f)).UTC()
+		case f >= 1e14:
+			t = time.UnixMicro(int64(f)).UTC()
+		case f >= 1e11:
+			t = time.UnixMilli(int64(f)).UTC()
+		default:
+			if f >= 253402300800 {
+				return time.Time{}, false
+			}
+			sec := int64(f)
+			nsec := int64((f - float64(sec)) * 1e9)
+			t = time.Unix(sec, nsec).UTC()
 		}
-		sec := int64(f)
-		nsec := int64((f - float64(sec)) * 1e9)
-		return time.Unix(sec, nsec).UTC(), true
+		if isValidHistoryTime(t) {
+			return t, true
+		}
+		return time.Time{}, false
 	}
 	return time.Time{}, false
 }
@@ -288,12 +372,12 @@ func singleLineHeading(s string) string {
 }
 
 func renderTranscriptMarkdown(rec portableHistoryRecord) ([]byte, bool, error) {
-	title := strings.TrimSpace(rec.Title)
+	title := truncateRunes(rec.Title, MaxHistoryTitleRunes)
 	if title == "" {
 		title = "Untitled Session"
 	}
 	updated := rec.UpdatedAt
-	if updated.IsZero() || updated.Year() <= 1 {
+	if !isValidHistoryTime(updated) {
 		updated = time.Unix(0, 0).UTC()
 	}
 
@@ -305,7 +389,7 @@ func renderTranscriptMarkdown(rec portableHistoryRecord) ([]byte, bool, error) {
 		UpdatedAt:       updated.UTC().Format(time.RFC3339),
 		SourceWorkspace: rec.SourceWorkspace,
 	}
-	if !rec.CreatedAt.IsZero() && rec.CreatedAt.Year() > 1 {
+	if isValidHistoryTime(rec.CreatedAt) {
 		fm.CreatedAt = rec.CreatedAt.UTC().Format(time.RFC3339)
 	}
 	for _, art := range rec.Artifacts {
@@ -377,10 +461,25 @@ func escapeMarkdownTableCell(s string) string {
 	s = strings.ReplaceAll(s, "\r\n", " ")
 	s = strings.ReplaceAll(s, "\r", " ")
 	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, "<", `\<`)
+	s = strings.ReplaceAll(s, ">", `\>`)
 	s = strings.ReplaceAll(s, "|", `\|`)
 	s = strings.ReplaceAll(s, "[", `\[`)
 	s = strings.ReplaceAll(s, "]", `\]`)
 	return strings.TrimSpace(s)
+}
+
+func encodeMarkdownLinkPath(relPath string) string {
+	slashed := filepath.ToSlash(relPath)
+	segs := strings.Split(slashed, "/")
+	for i, seg := range segs {
+		escaped := url.PathEscape(seg)
+		escaped = strings.ReplaceAll(escaped, "(", "%28")
+		escaped = strings.ReplaceAll(escaped, ")", "%29")
+		segs[i] = escaped
+	}
+	return strings.Join(segs, "/")
 }
 
 func renderHistoryIndex(entries []historyIndexEntry) []byte {
@@ -406,16 +505,18 @@ func renderHistoryIndex(entries []historyIndexEntry) []byte {
 	b.WriteString("| --- | --- | --- | --- | --- |\n")
 	for _, e := range sorted {
 		dateStr := "1970-01-01"
-		if !e.UpdatedAt.IsZero() && e.UpdatedAt.Year() > 1 {
+		if isValidHistoryTime(e.UpdatedAt) {
 			dateStr = e.UpdatedAt.UTC().Format("2006-01-02")
 		}
-		linkPath := filepath.ToSlash(e.RelPath)
-		linkLabel := escapeMarkdownTableCell(path.Base(linkPath))
+		slashed := filepath.ToSlash(e.RelPath)
+		linkPath := encodeMarkdownLinkPath(slashed)
+		linkLabel := escapeMarkdownTableCell(path.Base(slashed))
+		title := truncateRunes(e.Title, MaxHistoryTitleRunes)
 		b.WriteString(fmt.Sprintf("| %s | %s | %s | %s | [%s](%s) |\n",
 			dateStr,
 			escapeMarkdownTableCell(e.Harness),
 			escapeMarkdownTableCell(e.Project),
-			escapeMarkdownTableCell(e.Title),
+			escapeMarkdownTableCell(title),
 			linkLabel,
 			linkPath,
 		))
@@ -503,18 +604,12 @@ func RebuildHistoryIndex(historyDir string) ([]byte, int, error) {
 					UpdatedAt: fi.ModTime().UTC(),
 					Harness:   harness,
 					Project:   pe.Name(),
-					Title:     strings.TrimSuffix(fe.Name(), ".md"),
+					Title:     truncateRunes(strings.TrimSuffix(fe.Name(), ".md"), MaxHistoryTitleRunes),
 					RelPath:   relPath,
 				}
 				if fm, ok := parseFrontmatterPrefix(prefix); ok {
-					if strings.TrimSpace(fm.Title) != "" {
-						entry.Title = strings.TrimSpace(fm.Title)
-					}
-					if strings.TrimSpace(fm.Project) != "" {
-						entry.Project = strings.TrimSpace(fm.Project)
-					}
-					if strings.TrimSpace(fm.Harness) != "" {
-						entry.Harness = strings.TrimSpace(fm.Harness)
+					if t := truncateRunes(fm.Title, MaxHistoryTitleRunes); t != "" {
+						entry.Title = t
 					}
 					if ts, ok := parseFlexibleTimestamp(fm.UpdatedAt); ok {
 						entry.UpdatedAt = ts
@@ -567,11 +662,12 @@ func discoverPortableHistoryForFlow(env platform.Env, def FlowDef) (*DiscoveredO
 	}
 	sort.Strings(projNames)
 	return &DiscoveredOptIn{
-		Group:      grp,
-		TotalBytes: totalBytes,
-		Synthetic:  true,
-		ItemCount:  itemCount,
-		Projects:   projNames,
+		Group:        grp,
+		TotalBytes:   totalBytes,
+		Synthetic:    true,
+		ItemCount:    itemCount,
+		Projects:     projNames,
+		ProjectInfos: projs,
 	}, projs, ""
 }
 
@@ -587,14 +683,14 @@ func buildPortableHistoryExport(
 	for _, h := range harnesses {
 		switch h {
 		case FlowIDAntigravity:
-			recs, w, err := extractAntigravityPortableHistory(env)
+			recs, w, err := extractAntigravityPortableHistory(env, opts.HistoryProjects, opts.HistoryExclude)
 			warnings = append(warnings, w...)
 			if err != nil {
 				return nil, nil, nil, warnings, err
 			}
 			allRecs = append(allRecs, recs...)
 		case FlowIDClaude:
-			recs, w, err := extractClaudePortableHistory(env)
+			recs, w, err := extractClaudePortableHistory(env, opts.HistoryProjects, opts.HistoryExclude)
 			warnings = append(warnings, w...)
 			if err != nil {
 				return nil, nil, nil, warnings, err
@@ -670,7 +766,7 @@ func buildPortableHistoryExport(
 		}
 
 		dateStr := "1970-01-01"
-		if !rec.UpdatedAt.IsZero() && rec.UpdatedAt.Year() > 1 {
+		if isValidHistoryTime(rec.UpdatedAt) {
 			dateStr = rec.UpdatedAt.UTC().Format("2006-01-02")
 		}
 		projSlug := sanitizeHistorySlug(rec.Project, 64, "general")

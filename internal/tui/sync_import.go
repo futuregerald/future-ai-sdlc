@@ -127,6 +127,9 @@ func (st *importWizardState) checklistItems() []importChecklistItem {
 	}
 	if st.preview.PortableHistory != nil && len(st.preview.PortableHistory.Projects) > 0 {
 		for _, p := range st.preview.PortableHistory.Projects {
+			if !syncbundle.IsValidHistoryProjectName(p.Name) {
+				continue
+			}
 			items = append(items, importChecklistItem{
 				kind:   impKindHistoryProject,
 				key:    p.Name,
@@ -248,7 +251,9 @@ func (m Model) submitImportPreview() (tea.Model, tea.Cmd) {
 	}
 	if prev.PortableHistory != nil {
 		for _, p := range prev.PortableHistory.Projects {
-			st.selectedHistoryProjects[p.Name] = true
+			if syncbundle.IsValidHistoryProjectName(p.Name) {
+				st.selectedHistoryProjects[p.Name] = true
+			}
 		}
 	}
 	st.scopeIdx = 0
@@ -410,7 +415,7 @@ func (m Model) submitImport() (tea.Model, tea.Cmd) {
 			}
 			if hasPortable {
 				for _, p := range st.preview.PortableHistory.Projects {
-					if st.selectedHistoryProjects[p.Name] {
+					if syncbundle.IsValidHistoryProjectName(p.Name) && st.selectedHistoryProjects[p.Name] {
 						historyProjects = append(historyProjects, p.Name)
 					}
 				}
