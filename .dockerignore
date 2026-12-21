@@ -1,6 +1,6 @@
 .git
 .worktrees
-skill-installer
+sdlc
 agents
 skills
 .pytest_cache

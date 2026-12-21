@@ -13,4 +13,4 @@ In Zed's Agent Panel, type `/<skill-name>` (for example `/start`, `/shape`, `/ui
 4. **No code comments:** Write no code comments unless explicitly asked by the user. Prefer self-explanatory names and focused functions.
 5. **Verify before completion:** Run tests and linters in this turn and read their exit codes before claiming work is complete.
 6. **Plain, concise communication:** Lead with the answer, cite `file:line` references, and avoid filler.
-7. **Live updates:** Use `/plugin-update` (`plugin-updater`) or `skill-installer update` to check for updated skills.
+7. **Live updates:** Use `/plugin-update` (`plugin-updater`) or `sdlc update` to check for updated skills.

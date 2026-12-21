@@ -29,11 +29,11 @@ RUN go mod download
 
 COPY . /workspace
 
-RUN go build -ldflags "-X main.version=4.0.0" -o /usr/local/bin/skill-installer . && \
+RUN go build -ldflags "-X main.version=4.0.0" -o /usr/local/bin/sdlc . && \
     chown -R e2euser:e2euser /workspace
 
 USER e2euser
-ENV SKILL_INSTALLER_E2E_CONTAINER=1
-ENV SKILL_INSTALLER_BIN=/usr/local/bin/skill-installer
+ENV SDLC_E2E_CONTAINER=1
+ENV SDLC_BIN=/usr/local/bin/sdlc
 
 CMD ["go", "test", "-v", "-count=1", "-tags=e2e", "./e2e"]

@@ -1,67 +1,67 @@
 ---
 name: plugin-updater
-description: Check for and apply live skill and workflow updates from futuregerald/futuregerald-claude-plugin main branch using skill-installer, gh CLI, or GitHub MCP. Use when the user asks "are there updates to the plugin?", "check skill updates", "update my skills", or invokes /plugin-update.
+description: Check for and apply live skill and workflow updates from futuregerald/future-ai-sdlc main branch using sdlc, gh CLI, or GitHub MCP. Use when the user asks "are there updates to the plugin?", "check skill updates", "update my skills", or invokes /plugin-update.
 author: Gerald Onyango
 tags: [maintenance, updates, cli]
 ---
 
 # Plugin & Skill Updater (`/plugin-update`)
 
-Keep installed skills, slash commands, subagents, and harness configuration up to date with `futuregerald/futuregerald-claude-plugin` (`main` branch) without losing local customizations (`*.local.md`, `references/config.md`) or skipping user confirmation.
+Keep installed skills, slash commands, subagents, and harness configuration up to date with `futuregerald/future-ai-sdlc` (`main` branch) without losing local customizations (`*.local.md`, `references/config.md`) or skipping user confirmation.
 
 ## What good output looks like
 
-- **For the user:** a concise, plain-English summary of what changed since their installed commit (new skills, updated skills, or a newer `skill-installer` binary release), followed by a single confirmation prompt before touching any files.
+- **For the user:** a concise, plain-English summary of what changed since their installed commit (new skills, updated skills, or a newer `sdlc` binary release), followed by a single confirmation prompt before touching any files.
 - **The default to prevent:** dumping raw commit SHAs or diffs into chat, overwriting files before asking, or failing when `gh` CLI is not installed even though the GitHub MCP server is connected.
 
 ## Decision Tree: Which Update Path to Run
 
-1. **Check for `skill-installer` and authenticated `gh` CLI first (Path A — Preferred):**
+1. **Check for `sdlc` and authenticated `gh` CLI first (Path A — Preferred):**
    ```bash
-   command -v skill-installer >/dev/null 2>&1 && command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1
+   command -v sdlc >/dev/null 2>&1 && command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1
    ```
-   - If exit code is `0`, follow **Path A (`skill-installer` + `gh` CLI)** below.
-2. **Fallback to GitHub MCP when `gh` CLI or `skill-installer` is unavailable (Path B):**
+   - If exit code is `0`, follow **Path A (`sdlc` + `gh` CLI)** below.
+2. **Fallback to GitHub MCP when `gh` CLI or `sdlc` is unavailable (Path B):**
    - If `github` MCP tools (`list_commits`, `get_file_contents`) are available in your tool list, follow **Path B (GitHub MCP Direct Sync)** below.
 3. **If neither `gh` CLI nor GitHub MCP is authenticated:**
    - Tell the user which option is quickest:
-     - Run `gh auth login` and then `skill-installer update` in their terminal, or
+     - Run `gh auth login` and then `sdlc update` in their terminal, or
      - Enable and sign in to the GitHub MCP server in their editor/harness settings and re-run `/plugin-update`.
 
 ---
 
-## Path A: `skill-installer` + `gh` CLI
+## Path A: `sdlc` + `gh` CLI
 
 1. **Check for updates without modifying any files:**
    ```bash
-   skill-installer update --check --json
+   sdlc update --check --json
    ```
-   *(If `skill-installer` is older than v4.0 and lacks `update --check --json`, inspect `~/.config/skill-installer/state.json` or `%APPDATA%\skill-installer\state.json` and run `gh api repos/futuregerald/futuregerald-claude-plugin/commits/main` directly.)*
+   *(If `sdlc` is not installed or is a legacy `skill-installer` installation lacking `update --check --json`, inspect `~/.config/sdlc/state.json` (`%APPDATA%\sdlc\state.json` on Windows) first, falling back to `~/.config/skill-installer/state.json` (`%APPDATA%\skill-installer\state.json`), and run `gh api repos/futuregerald/future-ai-sdlc/commits/main` directly.)*
 
 2. **Summarize what changed in plain English:**
    - If already at the latest `main` commit and latest binary version, report that everything is up to date and stop.
    - Otherwise, list:
      - **Updated or added skills** in the user's active track/installation
      - **Recent commit highlights** (1 line per change, plain English)
-     - **Newer `skill-installer` binary release**, if available
+     - **Newer `sdlc` binary release**, if available
 
 3. **Ask before applying:**
    - Ask the user once:
      1. Whether to apply the skill/config updates now
-     2. Whether to keep the automatic safety backup enabled (default: **Yes**, stored in `~/.config/skill-installer/backups/` or `%APPDATA%\skill-installer\backups\`, restorable anytime via `skill-installer restore`)
+     2. Whether to keep the automatic safety backup enabled (default: **Yes**, stored in `~/.config/sdlc/backups/` or `%APPDATA%\sdlc\backups\`, restorable anytime via `sdlc restore`)
 
 4. **Apply confirmed updates:**
    - With safety backup (default):
      ```bash
-     skill-installer update --apply --backup -y
+     sdlc update --apply --backup -y
      ```
    - If the user explicitly asked to skip backup:
      ```bash
-     skill-installer update --apply --no-backup -y
+     sdlc update --apply --no-backup -y
      ```
    - If a newer CLI binary release was also confirmed:
      ```bash
-     skill-installer update --self -y
+     sdlc update --self -y
      ```
    - Report the updated skills, new commit SHA, and backup snapshot ID.
 
@@ -70,12 +70,12 @@ Keep installed skills, slash commands, subagents, and harness configuration up t
 ## Path B: GitHub MCP Direct Sync (No `gh` CLI Required)
 
 1. **Read current installation state:**
-   - Check `~/.config/skill-installer/state.json` (macOS/Linux, or `$XDG_CONFIG_HOME/skill-installer/state.json`) or `%APPDATA%\skill-installer\state.json` (Windows).
+   - Check `~/.config/sdlc/state.json` (macOS/Linux, or `$XDG_CONFIG_HOME/sdlc/state.json`) or `%APPDATA%\sdlc\state.json` (Windows) first, falling back to the legacy `~/.config/skill-installer/state.json` (or `$XDG_CONFIG_HOME/skill-installer/state.json`) / `%APPDATA%\skill-installer\state.json` path if the `sdlc` state file does not exist.
    - Identify the active harness (`claude`, `antigravity`, `zed`, or `opencode`), scope (`global` or `project`), installed `track`, `skills` list, and `commit_sha`.
    - If `state.json` does not exist yet (e.g. a legacy v3.x install), inspect the active harness skill directory (`.claude/skills`, `~/.claude/skills`, `.agents/skills`, `~/.gemini/config/skills`, or `.opencode/skills`) to list currently installed skill folder names.
 
-2. **Query `futuregerald/futuregerald-claude-plugin` (`main`) via GitHub MCP:**
-   - Call `list_commits` on `owner: "futuregerald"`, `repo: "futuregerald-claude-plugin"`, `sha: "main"`, `perPage: 15`.
+2. **Query `futuregerald/future-ai-sdlc` (`main`) via GitHub MCP:**
+   - Call `list_commits` on `owner: "futuregerald"`, `repo: "future-ai-sdlc"`, `sha: "main"`, `perPage: 15`.
    - Compare the latest commit SHA on `main` against `commit_sha` from `state.json`.
    - Fetch `internal/catalog/tracks.yaml` via `get_file_contents` if needed to see new skills added to the user's track.
 

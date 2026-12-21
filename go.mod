@@ -1,4 +1,4 @@
-module github.com/futuregerald/futuregerald-claude-plugin
+module github.com/futuregerald/future-ai-sdlc
 
 go 1.27.0
 

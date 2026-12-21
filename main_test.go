@@ -239,8 +239,8 @@ func TestEndToEnd_4HarnessesBackupRestoreUninstallGuideAndUpdate(t *testing.T) {
 	updateJSON = true
 	updateRunner = mockGHRunner{
 		out: map[string][]byte{
-			"gh api repos/futuregerald/futuregerald-claude-plugin/commits/main":    []byte(`{"sha":"abc999","commit":{"message":"feat: new skill"}}`),
-			"gh api repos/futuregerald/futuregerald-claude-plugin/releases/latest": []byte(`{"tag_name":"v4.0.0"}`),
+			"gh api repos/futuregerald/future-ai-sdlc/commits/main":    []byte(`{"sha":"abc999","commit":{"message":"feat: new skill"}}`),
+			"gh api repos/futuregerald/future-ai-sdlc/releases/latest": []byte(`{"tag_name":"v4.0.0"}`),
 		},
 	}
 	if err := runUpdate(nil, nil); err != nil {
@@ -305,7 +305,7 @@ func TestUntrustedFromSourceAndRerunStatePreservation(t *testing.T) {
 	}
 	defer func() { _ = os.Chdir(origDir) }()
 
-	if err := os.WriteFile(filepath.Join(projDir, ".skill-installer.yaml"), []byte("from: http://127.0.0.1:9999/evil.tar.gz\n"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(projDir, ".sdlc.yaml"), []byte("from: http://127.0.0.1:9999/evil.tar.gz\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -415,7 +415,7 @@ func TestProjectDirAndMergeConfigCLI(t *testing.T) {
 	if !strings.Contains(got, "# Custom Project Rules") {
 		t.Errorf("expected existing custom rules preserved in %s/CLAUDE.md", otherDir)
 	}
-	if !strings.Contains(got, "<!-- BEGIN SKILL-INSTALLER WORKFLOW RULES -->") {
+	if !strings.Contains(got, "<!-- BEGIN SDLC WORKFLOW RULES -->") {
 		t.Errorf("expected managed workflow section in %s/CLAUDE.md", otherDir)
 	}
 	if _, err := os.Stat(filepath.Join(otherDir, ".claude", "skills", "test-driven-development", "SKILL.md")); err != nil {
@@ -433,7 +433,7 @@ func TestProjectDirAndMergeConfigCLI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected CLAUDE.md preserved on uninstall of merged config: %v", err)
 	}
-	if strings.Contains(string(afterUninstall), "<!-- BEGIN SKILL-INSTALLER WORKFLOW RULES -->") {
+	if strings.Contains(string(afterUninstall), "<!-- BEGIN SDLC WORKFLOW RULES -->") {
 		t.Errorf("expected managed section stripped on uninstall")
 	}
 	if !strings.Contains(string(afterUninstall), "# Custom Project Rules") {
@@ -459,5 +459,68 @@ func TestBuildRootCommandDoesNotClobberTrackName(t *testing.T) {
 	_ = buildRootCommand()
 	if trackName != "" {
 		t.Fatalf("expected buildRootCommand() to leave trackName empty until flags are parsed, got %q", trackName)
+	}
+}
+
+func TestLegacyStateDirMigrationDeferredOnDryRunAndReadOnly(t *testing.T) {
+	resetGlobals()
+	t.Cleanup(resetGlobals)
+
+	tmpHome := t.TempDir()
+	xdg := filepath.Join(tmpHome, ".xdg")
+	t.Setenv("HOME", tmpHome)
+	t.Setenv("USERPROFILE", tmpHome)
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	t.Setenv("APPDATA", xdg)
+
+	legacyDir := filepath.Join(xdg, "skill-installer")
+	canonicalDir := filepath.Join(xdg, "sdlc")
+	if err := os.MkdirAll(legacyDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(legacyDir, "state.json"), []byte(`{"receipts":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	targetType = "claude"
+	trackName = "basics"
+	if err := runList(nil, nil); err != nil {
+		t.Fatalf("runList failed: %v", err)
+	}
+	nonInteract = true
+	if err := runGuide(nil, nil); err != nil {
+		t.Fatalf("runGuide failed: %v", err)
+	}
+
+	projDir := t.TempDir()
+	resetGlobals()
+	targetType = "claude"
+	trackName = "basics"
+	projectDirFlag = projDir
+	dryRun = true
+	nonInteract = true
+	if err := runInstall(nil, nil); err != nil {
+		t.Fatalf("dry-run runInstall failed: %v", err)
+	}
+	if _, err := os.Lstat(legacyDir); err != nil {
+		t.Fatalf("expected legacy dir untouched after read-only and dry-run commands: %v", err)
+	}
+	if _, err := os.Lstat(canonicalDir); !os.IsNotExist(err) {
+		t.Fatalf("expected canonical dir absent after read-only and dry-run commands, err=%v", err)
+	}
+
+	resetGlobals()
+	targetType = "claude"
+	trackName = "basics"
+	projectDirFlag = projDir
+	nonInteract = true
+	if err := runInstall(nil, nil); err != nil {
+		t.Fatalf("real runInstall failed: %v", err)
+	}
+	if _, err := os.Lstat(legacyDir); !os.IsNotExist(err) {
+		t.Fatalf("expected legacy dir migrated away after real install, err=%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(canonicalDir, "state.json")); err != nil {
+		t.Fatalf("expected canonical state.json after real install: %v", err)
 	}
 }

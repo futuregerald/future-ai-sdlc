@@ -15,10 +15,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/backup"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/catalog"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/platform"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/state"
+	"github.com/futuregerald/future-ai-sdlc/internal/backup"
+	"github.com/futuregerald/future-ai-sdlc/internal/catalog"
+	"github.com/futuregerald/future-ai-sdlc/internal/platform"
+	"github.com/futuregerald/future-ai-sdlc/internal/state"
 )
 
 const (
@@ -1193,6 +1193,10 @@ func (i *Installer) ExecutePlan(plan InstallPlan) (*InstallResult, error) {
 	}
 
 	var backupID string
+	if !execInst.options.DryRun {
+		_ = plan.Env.MigrateLegacyStateDir()
+		store = state.NewStore(plan.Env.StateFilePath())
+	}
 	if plan.Backup && !execInst.options.DryRun {
 		mgr := backup.NewManager(plan.Env.BackupsDir())
 		mf, bErr := mgr.CreateSnapshotWithRoot(plan.Harness, scope, paths.RootDir, trackID, candidateTargets, plan.Env.StateFilePath())
@@ -1546,7 +1550,7 @@ func (i *Installer) InstallFromLocal(srcDir, destDir string) ([]string, error) {
 }
 
 func (i *Installer) InstallFromGit(repoURL, destDir string) ([]string, error) {
-	tmpDir, err := os.MkdirTemp("", "skill-installer-*")
+	tmpDir, err := os.MkdirTemp("", "sdlc-*")
 	if err != nil {
 		return nil, fmt.Errorf("creating temp dir: %w", err)
 	}
@@ -1576,7 +1580,7 @@ func (i *Installer) InstallFromURL(url, destDir string) ([]string, error) {
 		return nil, fmt.Errorf("downloading %s: status %d", url, resp.StatusCode)
 	}
 
-	tmpDir, err := os.MkdirTemp("", "skill-installer-*")
+	tmpDir, err := os.MkdirTemp("", "sdlc-*")
 	if err != nil {
 		return nil, fmt.Errorf("creating temp dir: %w", err)
 	}

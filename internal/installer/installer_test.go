@@ -7,10 +7,10 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/backup"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/catalog"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/platform"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/state"
+	"github.com/futuregerald/future-ai-sdlc/internal/backup"
+	"github.com/futuregerald/future-ai-sdlc/internal/catalog"
+	"github.com/futuregerald/future-ai-sdlc/internal/platform"
+	"github.com/futuregerald/future-ai-sdlc/internal/state"
 )
 
 func TestParseSkill_FullFrontmatter(t *testing.T) {

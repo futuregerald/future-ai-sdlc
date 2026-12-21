@@ -20,14 +20,14 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/backup"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/catalog"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/config"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/installer"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/platform"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/state"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/tui"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/updater"
+	"github.com/futuregerald/future-ai-sdlc/internal/backup"
+	"github.com/futuregerald/future-ai-sdlc/internal/catalog"
+	"github.com/futuregerald/future-ai-sdlc/internal/config"
+	"github.com/futuregerald/future-ai-sdlc/internal/installer"
+	"github.com/futuregerald/future-ai-sdlc/internal/platform"
+	"github.com/futuregerald/future-ai-sdlc/internal/state"
+	"github.com/futuregerald/future-ai-sdlc/internal/tui"
+	"github.com/futuregerald/future-ai-sdlc/internal/updater"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -183,9 +183,9 @@ func main() {
 
 func buildRootCommand() *cobra.Command {
 	rootCmd := &cobra.Command{
-		Use:   "skill-installer",
+		Use:   "sdlc",
 		Short: "Spacious graphical installer & updater for AI coding and product workflows",
-		Long: `skill-installer v4.0 — Curated workflows, slash commands, subagents, and skills
+		Long: `sdlc v4.0 — Curated workflows, slash commands, subagents, and skills
 for Google Antigravity, Claude Code, Zed Editor, and OpenCode across Windows, Linux, and macOS.
 
 Run without flags in a terminal to launch the guided graphical TUI, or pass flags for CLI/CI runs.`,
@@ -225,7 +225,7 @@ Run without flags in a terminal to launch the guided graphical TUI, or pass flag
 		Use:   "version",
 		Short: "Print the version number",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Printf("skill-installer v%s\n", version)
+			fmt.Printf("sdlc v%s\n", version)
 		},
 	}
 
@@ -258,8 +258,8 @@ Run without flags in a terminal to launch the guided graphical TUI, or pass flag
 	}
 	updateCmd.Flags().BoolVar(&updateCheck, "check", false, "Only check whether updates are available without applying")
 	updateCmd.Flags().BoolVar(&updateApply, "apply", false, "Apply available updates from main")
-	updateCmd.Flags().BoolVar(&updateSelf, "self", false, "Upgrade the skill-installer binary from GitHub Releases")
-	updateCmd.Flags().BoolVar(&updateSelf, "self-upgrade", false, "Upgrade the skill-installer binary from GitHub Releases")
+	updateCmd.Flags().BoolVar(&updateSelf, "self", false, "Upgrade the sdlc binary from GitHub Releases")
+	updateCmd.Flags().BoolVar(&updateSelf, "self-upgrade", false, "Upgrade the sdlc binary from GitHub Releases")
 	updateCmd.Flags().BoolVar(&updateJSON, "json", false, "Emit machine-readable JSON output for /plugin-update")
 	updateCmd.Flags().StringVarP(&targetType, "target", "t", "", "Target harness to update (claude, antigravity, zed, opencode)")
 	updateCmd.Flags().BoolVarP(&globalInstall, "global", "g", false, "Update global installation")
@@ -308,7 +308,7 @@ Run without flags in a terminal to launch the guided graphical TUI, or pass flag
 
 	initCmd := &cobra.Command{
 		Use:   "init [name]",
-		Short: "Create a new skill from template or generate a .skill-installer.yaml config",
+		Short: "Create a new skill from template or generate a .sdlc.yaml config",
 		Args:  cobra.MaximumNArgs(1),
 		RunE:  runInit,
 	}
@@ -316,7 +316,7 @@ Run without flags in a terminal to launch the guided graphical TUI, or pass flag
 	var initTags []string
 	var initLangs []string
 	var initDesc string
-	initCmd.Flags().StringVarP(&initOutput, "output", "o", "", "Output file path for .skill-installer.yaml config")
+	initCmd.Flags().StringVarP(&initOutput, "output", "o", "", "Output file path for .sdlc.yaml config")
 	initCmd.Flags().StringVar(&initModel, "model", "sonnet", "Model to use (haiku, sonnet, opus)")
 	initCmd.Flags().StringSliceVar(&initTags, "tag", nil, "Tags for the skill")
 	initCmd.Flags().StringSliceVar(&initLangs, "lang", []string{"any"}, "Languages for the skill")
@@ -667,7 +667,7 @@ func runFullInstall(cmd *cobra.Command, reader *bufio.Reader, env platform.Env, 
 			fmt.Printf("Config file: %s (%s)\n", res.Paths.ConfigFile, res.ConfigAction)
 		}
 		if res.BackupID != "" {
-			fmt.Printf("Safety backup saved: %s (restore anytime with `skill-installer restore`)\n", res.BackupID)
+			fmt.Printf("Safety backup saved: %s (restore anytime with `sdlc restore`)\n", res.BackupID)
 		}
 		for _, sName := range res.Skills {
 			if sm, ok := cat.SkillMeta(sName); ok && sm.StarterPrompt != "" {
@@ -675,7 +675,7 @@ func runFullInstall(cmd *cobra.Command, reader *bufio.Reader, env platform.Env, 
 				break
 			}
 		}
-		fmt.Printf("Run `skill-installer guide -t %s --track %s` to see your new commands.\n", target.Harness, chosenTrack)
+		fmt.Printf("Run `sdlc guide -t %s --track %s` to see your new commands.\n", target.Harness, chosenTrack)
 	}
 
 	return nil
@@ -1537,7 +1537,7 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 		}
 	}
 	if rep.BinaryUpdate {
-		fmt.Printf("New CLI release available: v%s -> v%s (run `skill-installer update --self`)\n", rep.CurrentVersion, rep.LatestVersion)
+		fmt.Printf("New CLI release available: v%s -> v%s (run `sdlc update --self`)\n", rep.CurrentVersion, rep.LatestVersion)
 	}
 
 	if updateCheck && !updateApply && !updateSelf {
@@ -1553,7 +1553,7 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("Upgraded skill-installer binary to v%s.\n", upgraded)
+		fmt.Printf("Upgraded sdlc binary to v%s.\n", upgraded)
 		if !updateApply {
 			return nil
 		}
@@ -1642,6 +1642,9 @@ func runRestore(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	_ = env.MigrateLegacyStateDir()
+	mgr = backup.NewManager(env.BackupsDir())
+
 	if restoreFile != "" {
 		restored, err := mgr.RestoreSingleFile(chosenID, restoreFile)
 		if err != nil {
@@ -1686,6 +1689,7 @@ func runUninstall(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	_ = env.MigrateLegacyStateDir()
 	res, err := state.Uninstall(env, cat, *rec, backup.NewManager(env.BackupsDir()), restoreConfig)
 	if err != nil {
 		return err
@@ -1710,7 +1714,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 	if initOutput != "" || len(args) == 0 {
 		outPath := initOutput
 		if outPath == "" {
-			outPath = ".skill-installer.yaml"
+			outPath = ".sdlc.yaml"
 		}
 		exists, isSymlink := pathExistsOrSymlink(outPath)
 		if (exists || isSymlink) && !force {

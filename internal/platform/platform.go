@@ -9,7 +9,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/catalog"
+	"github.com/futuregerald/future-ai-sdlc/internal/backup"
+	"github.com/futuregerald/future-ai-sdlc/internal/catalog"
 )
 
 type Env struct {
@@ -111,26 +112,135 @@ func joinForOS(goos string, parts ...string) string {
 	return joined
 }
 
-func (e Env) AppStateDir() string {
-	if e.GOOS == "windows" {
-		base := e.AppData
-		if base == "" {
-			base = joinForOS(e.GOOS, e.HomeDir, "AppData", "Roaming")
+func hasDotDotSegment(p string) bool {
+	norm := strings.ReplaceAll(p, `\`, "/")
+	for _, seg := range strings.Split(norm, "/") {
+		if seg == ".." {
+			return true
 		}
-		return joinForOS(e.GOOS, base, "skill-installer")
 	}
-	if e.XDGConfigHome != "" {
-		return joinForOS(e.GOOS, e.XDGConfigHome, "skill-installer")
+	return false
+}
+
+func (e Env) appStateDirForName(name string) string {
+	var base string
+	if e.GOOS == "windows" {
+		if isAbsForOS(e.AppData) && !hasDotDotSegment(e.AppData) {
+			base = e.AppData
+		} else if isAbsForOS(e.HomeDir) && !hasDotDotSegment(e.HomeDir) {
+			base = joinForOS(e.GOOS, e.HomeDir, "AppData", "Roaming")
+		} else {
+			return ""
+		}
+	} else {
+		if isAbsForOS(e.XDGConfigHome) && !hasDotDotSegment(e.XDGConfigHome) {
+			base = e.XDGConfigHome
+		} else if isAbsForOS(e.HomeDir) && !hasDotDotSegment(e.HomeDir) {
+			base = joinForOS(e.GOOS, e.HomeDir, ".config")
+		} else {
+			return ""
+		}
 	}
-	return joinForOS(e.GOOS, e.HomeDir, ".config", "skill-installer")
+	joined := joinForOS(e.GOOS, base, name)
+	cleanOS := e.GOOS
+	if e.GOOS == "windows" && runtime.GOOS != "windows" && !hasWindowsDriveOrBackslash([]string{base, name}) {
+		cleanOS = runtime.GOOS
+	}
+	return cleanForOS(cleanOS, joined)
+}
+
+func (e Env) LegacyAppStateDir() string {
+	return e.appStateDirForName("skill-installer")
+}
+
+func isRealDirNoSymlinks(dir string) bool {
+	if dir == "" || !isAbsForOS(dir) || hasDotDotSegment(dir) {
+		return false
+	}
+	if err := backup.RejectSymlinkInChain(dir); err != nil {
+		return false
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return false
+	}
+	return info.Mode()&os.ModeType == os.ModeDir
+}
+
+func (e Env) AppStateDir() string {
+	canonical := e.appStateDirForName("sdlc")
+	if e.GOOS == runtime.GOOS {
+		legacy := e.LegacyAppStateDir()
+		if canonical != "" && legacy != "" && isAbsForOS(canonical) && isAbsForOS(legacy) {
+			if _, err := os.Lstat(canonical); os.IsNotExist(err) && isRealDirNoSymlinks(legacy) {
+				return legacy
+			}
+		}
+	}
+	return canonical
+}
+
+func (e Env) MigrateLegacyStateDir() error {
+	if e.GOOS != runtime.GOOS {
+		return nil
+	}
+	canonical := e.appStateDirForName("sdlc")
+	legacy := e.LegacyAppStateDir()
+	if canonical == "" || legacy == "" || !isAbsForOS(canonical) || !isAbsForOS(legacy) || hasDotDotSegment(canonical) || hasDotDotSegment(legacy) {
+		return fmt.Errorf("refusing to migrate state dir with invalid path")
+	}
+	if err := backup.RejectSymlinkInChain(canonical); err != nil {
+		return err
+	}
+	if info, err := os.Lstat(canonical); err == nil {
+		if info.Mode()&os.ModeType != os.ModeDir {
+			return fmt.Errorf("refusing symlink or non-directory canonical state path %s", canonical)
+		}
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if err := backup.RejectSymlinkInChain(legacy); err != nil {
+		return err
+	}
+	info, err := os.Lstat(legacy)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if info.Mode()&os.ModeType != os.ModeDir {
+		return fmt.Errorf("refusing to migrate symlink or non-directory legacy state path %s", legacy)
+	}
+	if err := os.MkdirAll(filepath.Dir(canonical), 0700); err != nil {
+		return err
+	}
+	if err := os.Rename(legacy, canonical); err != nil {
+		if isRealDirNoSymlinks(canonical) {
+			if _, lerr := os.Lstat(legacy); os.IsNotExist(lerr) {
+				return nil
+			}
+		}
+		return err
+	}
+	return nil
 }
 
 func (e Env) StateFilePath() string {
-	return joinForOS(e.GOOS, e.AppStateDir(), "state.json")
+	dir := e.AppStateDir()
+	if dir == "" {
+		return ""
+	}
+	return joinForOS(e.GOOS, dir, "state.json")
 }
 
 func (e Env) BackupsDir() string {
-	return joinForOS(e.GOOS, e.AppStateDir(), "backups")
+	dir := e.AppStateDir()
+	if dir == "" {
+		return ""
+	}
+	return joinForOS(e.GOOS, dir, "backups")
 }
 
 func (e Env) ResolvePaths(harness, scope, projectDir string) (HarnessPaths, error) {

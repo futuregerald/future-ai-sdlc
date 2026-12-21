@@ -1,4 +1,4 @@
-# futuregerald-claude-plugin - Claude Code Configuration
+# future-ai-sdlc - Claude Code Configuration
 
 ## Key Directories
 

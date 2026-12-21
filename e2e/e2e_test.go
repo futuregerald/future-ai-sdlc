@@ -88,21 +88,25 @@ func repoRootDir(t *testing.T) string {
 	return wd
 }
 
-func buildOrLocateSkillInstaller(t *testing.T) string {
+func buildOrLocateSDLC(t *testing.T) string {
 	t.Helper()
-	if envBin := os.Getenv("SKILL_INSTALLER_BIN"); envBin != "" {
+	envBin := os.Getenv("SDLC_BIN")
+	if envBin == "" {
+		envBin = os.Getenv("SKILL_INSTALLER_BIN")
+	}
+	if envBin != "" {
 		if info, err := os.Stat(envBin); err == nil && !info.IsDir() {
 			return envBin
 		}
 	}
-	if os.Getenv("SKILL_INSTALLER_E2E_CONTAINER") == "1" {
-		if resolved, err := exec.LookPath("skill-installer"); err == nil {
+	if os.Getenv("SDLC_E2E_CONTAINER") == "1" || os.Getenv("SKILL_INSTALLER_E2E_CONTAINER") == "1" {
+		if resolved, err := exec.LookPath("sdlc"); err == nil {
 			return resolved
 		}
 	}
 	root := repoRootDir(t)
 	binDir := t.TempDir()
-	binName := "skill-installer"
+	binName := "sdlc"
 	if runtime.GOOS == "windows" {
 		binName += ".exe"
 	}
@@ -124,7 +128,7 @@ func buildOrLocateSkillInstaller(t *testing.T) string {
 	cmd.Dir = root
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("building skill-installer failed: %v\n%s", err, string(out))
+		t.Fatalf("building sdlc failed: %v\n%s", err, string(out))
 	}
 	return binPath
 }
@@ -150,7 +154,7 @@ func mustRunCLIInSandbox(t *testing.T, binPath, workDir, sandboxHome, xdgConfig 
 	t.Helper()
 	out, err := runCLIInSandbox(t, binPath, workDir, sandboxHome, xdgConfig, args...)
 	if err != nil {
-		t.Fatalf("skill-installer %v failed: %v\noutput:\n%s", args, err, out)
+		t.Fatalf("sdlc %v failed: %v\noutput:\n%s", args, err, out)
 	}
 	return out
 }
@@ -219,15 +223,15 @@ func assertNoRawTemplatePlaceholders(t *testing.T, filePath string, data []byte)
 }
 
 func TestContainerHarnessesE2E(t *testing.T) {
-	if os.Getenv("SKILL_INSTALLER_E2E_CONTAINER") != "1" {
-		t.Skip("skipping container-only E2E test outside container (set SKILL_INSTALLER_E2E_CONTAINER=1 or run make test-e2e)")
+	if os.Getenv("SDLC_E2E_CONTAINER") != "1" && os.Getenv("SKILL_INSTALLER_E2E_CONTAINER") != "1" {
+		t.Skip("skipping container-only E2E test outside container (set SDLC_E2E_CONTAINER=1 or run make test-e2e)")
 	}
-	binPath := buildOrLocateSkillInstaller(t)
+	binPath := buildOrLocateSDLC(t)
 	runVerifyAllHarnessesInSandbox(t, binPath, true)
 }
 
 func TestHostDesktopAppsCompatibilitySandbox(t *testing.T) {
-	binPath := buildOrLocateSkillInstaller(t)
+	binPath := buildOrLocateSDLC(t)
 	if runtime.GOOS == "darwin" {
 		for _, appBundle := range []string{
 			"/Applications/Antigravity.app",
@@ -264,25 +268,25 @@ func runVerifyAllHarnessesInSandbox(t *testing.T, binPath string, requireRealCLI
 		"plugin-updater",
 	} {
 		if !strings.Contains(listOut, requiredSkill) {
-			t.Fatalf("skill-installer list --long missing %q", requiredSkill)
+			t.Fatalf("sdlc list --long missing %q", requiredSkill)
 		}
 	}
 	if strings.Contains(listOut, "baton-pass") || strings.Contains(listOut, "start-small") {
-		t.Fatal("default claude skill-installer list --long must not include antigravity-only baton-pass or start-small")
+		t.Fatal("default claude sdlc list --long must not include antigravity-only baton-pass or start-small")
 	}
 
 	agListOut := mustRunCLIInSandbox(t, binPath, sandboxHome, sandboxHome, xdgConfig, "list", "-t", "antigravity", "--long")
 	if !strings.Contains(agListOut, "baton-pass") || !strings.Contains(agListOut, "start-small") {
-		t.Fatal("skill-installer list -t antigravity --long missing baton-pass or start-small")
+		t.Fatal("sdlc list -t antigravity --long missing baton-pass or start-small")
 	}
 
 	guideOut := mustRunCLIInSandbox(t, binPath, sandboxHome, sandboxHome, xdgConfig, "guide", "-t", "antigravity", "--track", "opinionated", "-y")
 	if !strings.Contains(guideOut, "THE BASICS: SLASH COMMANDS vs. SKILLS") || !strings.Contains(guideOut, "WHAT YOU CAN TYPE NOW") {
-		t.Fatalf("skill-installer guide output missing expected sections:\n%s", guideOut)
+		t.Fatalf("sdlc guide output missing expected sections:\n%s", guideOut)
 	}
 
 	initDir := t.TempDir()
-	initPath := filepath.Join(initDir, ".skill-installer.yaml")
+	initPath := filepath.Join(initDir, ".sdlc.yaml")
 	mustRunCLIInSandbox(t, binPath, initDir, sandboxHome, xdgConfig, "init", "-o", initPath)
 	initBytes := mustExistFile(t, initPath)
 	if !strings.Contains(string(initBytes), "target:") {
@@ -356,7 +360,7 @@ func verifyClaudeDesktopAndCLI(t *testing.T, binPath, sandboxHome, xdgConfig str
 	if !strings.Contains(mergedClaudeMD, "# Personal Claude Desktop & Code Preferences") {
 		t.Fatal("merged global CLAUDE.md lost user header")
 	}
-	if !strings.Contains(mergedClaudeMD, "<!-- BEGIN SKILL-INSTALLER WORKFLOW RULES -->") {
+	if !strings.Contains(mergedClaudeMD, "<!-- BEGIN SDLC WORKFLOW RULES -->") {
 		t.Fatal("merged global CLAUDE.md missing managed workflow block")
 	}
 	if strings.Contains(mergedClaudeMD, "baton-pass") || strings.Contains(mergedClaudeMD, "start-small") {
@@ -404,7 +408,7 @@ func verifyClaudeDesktopAndCLI(t *testing.T, binPath, sandboxHome, xdgConfig str
 	if !strings.Contains(afterUninstallClaudeMD, "# Personal Claude Desktop & Code Preferences") {
 		t.Fatal("uninstall removed user's custom rules from global CLAUDE.md")
 	}
-	if strings.Contains(afterUninstallClaudeMD, "<!-- BEGIN SKILL-INSTALLER WORKFLOW RULES -->") {
+	if strings.Contains(afterUninstallClaudeMD, "<!-- BEGIN SDLC WORKFLOW RULES -->") {
 		t.Fatal("uninstall failed to strip managed workflow block from global CLAUDE.md")
 	}
 	mustNotExist(t, filepath.Join(claudeRoot, "skills", "write-a-prd", "SKILL.md"))
@@ -893,7 +897,7 @@ func verifyProjectLanguageDetectionAndMergeModes(t *testing.T, binPath, sandboxH
 	mustRunCLIInSandbox(t, binPath, projDir, sandboxHome, xdgConfig,
 		"-t", "claude", "--project-dir", projDir, "--track", "opinionated", "--config-mode", "merge", "-y")
 	merged := string(mustExistFile(t, filepath.Join(projDir, "CLAUDE.md")))
-	if !strings.Contains(merged, "# Project Custom Header") || !strings.Contains(merged, "<!-- BEGIN SKILL-INSTALLER WORKFLOW RULES -->") {
+	if !strings.Contains(merged, "# Project Custom Header") || !strings.Contains(merged, "<!-- BEGIN SDLC WORKFLOW RULES -->") {
 		t.Fatal("expected --config-mode merge to preserve header and append managed workflow rules")
 	}
 
@@ -1176,7 +1180,7 @@ func verifyInteractivePTYTUIJourneys(t *testing.T, binPath, sandboxHome, xdgConf
 	}
 
 	mergedClaude := string(mustExistFile(t, filepath.Join(customProj, "CLAUDE.md")))
-	if !strings.Contains(mergedClaude, "Existing Custom Project Header") || !strings.Contains(mergedClaude, "<!-- BEGIN SKILL-INSTALLER WORKFLOW RULES -->") {
+	if !strings.Contains(mergedClaude, "Existing Custom Project Header") || !strings.Contains(mergedClaude, "<!-- BEGIN SDLC WORKFLOW RULES -->") {
 		t.Fatalf("expected Journey 2 CLAUDE.md to preserve header and merge workflow block, got:\n%s", mergedClaude)
 	}
 	mustExistFile(t, filepath.Join(customProj, ".claude", "skills", "start", "SKILL.md"))

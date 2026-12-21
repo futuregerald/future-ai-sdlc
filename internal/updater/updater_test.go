@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/platform"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/state"
+	"github.com/futuregerald/future-ai-sdlc/internal/platform"
+	"github.com/futuregerald/future-ai-sdlc/internal/state"
 )
 
 type fakeRunner struct {
@@ -59,7 +59,7 @@ func buildRepoTarball(t *testing.T, extraEntries []tar.Header, extraBodies [][]b
 	}
 	_ = tw.WriteHeader(paxHdr)
 
-	prefix := "futuregerald-futuregerald-claude-plugin-abc1234/"
+	prefix := "futuregerald-future-ai-sdlc-abc1234/"
 	tracksYAML := `version: "4.0.0"
 tracks:
   - id: basics
@@ -117,10 +117,10 @@ func TestCheckAndApplyWithTarballSecurity(t *testing.T) {
 	tarball := buildRepoTarball(t, nil, nil)
 	runner := fakeRunner{
 		handlers: map[string][]byte{
-			"gh api repos/futuregerald/futuregerald-claude-plugin/commits/main":            []byte(`{"sha":"f9e8d7c6","commit":{"message":"feat: update plugin-updater\n\ndetails","committer":{"date":"2026-11-14T00:00:00Z"}}}`),
-			"gh api repos/futuregerald/futuregerald-claude-plugin/compare/a1b2c3d4...main": []byte(`{"commits":[{"sha":"f9e8d7c6","commit":{"message":"feat: update plugin-updater"}}],"files":[{"filename":"internal/catalog/shared/skills/plugin-updater/SKILL.md"}]}`),
-			"gh api repos/futuregerald/futuregerald-claude-plugin/releases/latest":         []byte(`{"tag_name":"v4.1.0"}`),
-			"gh api repos/futuregerald/futuregerald-claude-plugin/tarball/main":            tarball,
+			"gh api repos/futuregerald/future-ai-sdlc/commits/main":            []byte(`{"sha":"f9e8d7c6","commit":{"message":"feat: update plugin-updater\n\ndetails","committer":{"date":"2026-11-14T00:00:00Z"}}}`),
+			"gh api repos/futuregerald/future-ai-sdlc/compare/a1b2c3d4...main": []byte(`{"commits":[{"sha":"f9e8d7c6","commit":{"message":"feat: update plugin-updater"}}],"files":[{"filename":"internal/catalog/shared/skills/plugin-updater/SKILL.md"}]}`),
+			"gh api repos/futuregerald/future-ai-sdlc/releases/latest":         []byte(`{"tag_name":"v4.1.0"}`),
+			"gh api repos/futuregerald/future-ai-sdlc/tarball/main":            tarball,
 		},
 	}
 
@@ -179,7 +179,7 @@ func TestCheckAndApplyWithTarballSecurity(t *testing.T) {
 
 	symlinkTar := buildRepoTarball(t, []tar.Header{
 		{
-			Name:     "futuregerald-futuregerald-claude-plugin-abc1234/evil-link",
+			Name:     "futuregerald-future-ai-sdlc-abc1234/evil-link",
 			Typeflag: tar.TypeSymlink,
 			Linkname: "/etc/passwd",
 		},
@@ -190,7 +190,7 @@ func TestCheckAndApplyWithTarballSecurity(t *testing.T) {
 
 	traversalTar := buildRepoTarball(t, []tar.Header{
 		{
-			Name:     "futuregerald-futuregerald-claude-plugin-abc1234/../../escape.txt",
+			Name:     "futuregerald-future-ai-sdlc-abc1234/../../escape.txt",
 			Typeflag: tar.TypeReg,
 			Size:     4,
 		},
@@ -203,7 +203,7 @@ func TestCheckAndApplyWithTarballSecurity(t *testing.T) {
 func TestSelfUpgradeBinary_WindowsRenameAndChecksum(t *testing.T) {
 	var zipBuf bytes.Buffer
 	zw := zip.NewWriter(&zipBuf)
-	fw, err := zw.Create("skill-installer.exe")
+	fw, err := zw.Create("sdlc.exe")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestSelfUpgradeBinary_WindowsRenameAndChecksum(t *testing.T) {
 
 	sum := sha256.Sum256(zipBytes)
 	hashHex := hex.EncodeToString(sum[:])
-	archiveName := "skill-installer_4.1.0_windows_amd64.zip"
+	archiveName := "sdlc_4.1.0_windows_amd64.zip"
 	checksumsTxt := fmt.Sprintf("%s  %s\n", hashHex, archiveName)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -232,7 +232,7 @@ func TestSelfUpgradeBinary_WindowsRenameAndChecksum(t *testing.T) {
 	defer srv.Close()
 
 	tmp := t.TempDir()
-	exePath := filepath.Join(tmp, "skill-installer.exe")
+	exePath := filepath.Join(tmp, "sdlc.exe")
 	if err := os.WriteFile(exePath, []byte("OLD_EXE"), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -259,8 +259,8 @@ func TestApply_CustomTrackDropsRetiredSkillsFromReceipt(t *testing.T) {
 	tarball := buildRepoTarball(t, nil, nil)
 	runner := fakeRunner{
 		handlers: map[string][]byte{
-			"gh api repos/futuregerald/futuregerald-claude-plugin/commits/main": []byte(`{"sha":"c0ffee12","commit":{"message":"chore: prune skills","committer":{"date":"2026-11-14T00:00:00Z"}}}`),
-			"gh api repos/futuregerald/futuregerald-claude-plugin/tarball/main": tarball,
+			"gh api repos/futuregerald/future-ai-sdlc/commits/main": []byte(`{"sha":"c0ffee12","commit":{"message":"chore: prune skills","committer":{"date":"2026-11-14T00:00:00Z"}}}`),
+			"gh api repos/futuregerald/future-ai-sdlc/tarball/main": tarball,
 		},
 	}
 

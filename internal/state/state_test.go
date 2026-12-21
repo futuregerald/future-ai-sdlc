@@ -3,13 +3,14 @@ package state
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/fstest"
 
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/backup"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/catalog"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/platform"
+	"github.com/futuregerald/future-ai-sdlc/internal/backup"
+	"github.com/futuregerald/future-ai-sdlc/internal/catalog"
+	"github.com/futuregerald/future-ai-sdlc/internal/platform"
 )
 
 func TestStoreSaveFindAndUninstallPreservesUserAssetsAndHooks(t *testing.T) {
@@ -211,5 +212,196 @@ func TestDiscoverLegacyReceiptSweepsRetiredV3SkillsAndCommands(t *testing.T) {
 	}
 	if _, err := os.Stat(userCustomCmdFile); err != nil {
 		t.Errorf("expected %s preserved on Uninstall: %v", userCustomCmdFile, err)
+	}
+}
+
+func TestManagedWorkflowSectionLegacyCompat(t *testing.T) {
+	legacyDoc := []byte("# Custom Header\n\n" + LegacyManagedWorkflowBegin + "\nold rules\n" + LegacyManagedWorkflowEnd + "\n\n# Footer\n")
+	if !HasManagedWorkflowSection(legacyDoc) {
+		t.Fatal("expected HasManagedWorkflowSection to detect legacy block")
+	}
+
+	merged := string(MergeConfigContent(legacyDoc, []byte("new rules")))
+	if strings.Contains(merged, LegacyManagedWorkflowBegin) || strings.Contains(merged, LegacyManagedWorkflowEnd) {
+		t.Fatalf("expected legacy markers replaced on merge, got:\n%s", merged)
+	}
+	if strings.Count(merged, ManagedWorkflowBegin) != 1 || strings.Count(merged, ManagedWorkflowEnd) != 1 {
+		t.Fatalf("expected exactly one SDLC managed block after merge, got:\n%s", merged)
+	}
+	if !strings.Contains(merged, "# Custom Header") || !strings.Contains(merged, "new rules") || !strings.Contains(merged, "# Footer") {
+		t.Fatalf("expected surrounding content and incoming rules preserved, got:\n%s", merged)
+	}
+
+	strippedLegacy, ok := StripManagedWorkflowSection(legacyDoc)
+	if !ok {
+		t.Fatal("expected StripManagedWorkflowSection to strip legacy block")
+	}
+	if string(strippedLegacy) != "# Custom Header\n\n# Footer\n" {
+		t.Fatalf("unexpected stripped legacy content: %q", string(strippedLegacy))
+	}
+
+	newDoc := []byte(ManagedWorkflowBegin + "\nsdlc rules\n" + ManagedWorkflowEnd + "\n")
+	if !HasManagedWorkflowSection(newDoc) {
+		t.Fatal("expected HasManagedWorkflowSection to detect SDLC block")
+	}
+	strippedNew, ok := StripManagedWorkflowSection(newDoc)
+	if !ok || strippedNew != nil {
+		t.Fatalf("expected empty nil result when stripping sole SDLC block, got ok=%v, content=%q", ok, string(strippedNew))
+	}
+}
+
+func TestStoreRejectsSymlinkedStateFileAndParent(t *testing.T) {
+	emptyStore := NewStore("")
+	got, err := emptyStore.Load()
+	if err != nil || got != nil {
+		t.Fatalf("expected nil, nil for empty Store.FilePath, got %v, %v", got, err)
+	}
+
+	tmp := t.TempDir()
+	realFile := filepath.Join(tmp, "real-state.json")
+	if err := os.WriteFile(realFile, []byte(`{"receipts":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	symFile := filepath.Join(tmp, "state.json")
+	if err := os.Symlink(realFile, symFile); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlink creation unavailable on Windows: %v", err)
+		}
+		t.Fatal(err)
+	}
+	symStore := NewStore(symFile)
+	if _, err := symStore.Load(); err == nil {
+		t.Fatal("expected Store.Load to reject symlinked state.json")
+	}
+	if err := symStore.Save([]Receipt{{ID: "x"}}); err == nil {
+		t.Fatal("expected Store.Save to reject symlinked state.json")
+	}
+
+	realDir := filepath.Join(tmp, "real-dir")
+	if err := os.MkdirAll(realDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(realDir, "state.json"), []byte(`{"receipts":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	symDir := filepath.Join(tmp, "sym-dir")
+	if err := os.Symlink(realDir, symDir); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlink creation unavailable on Windows: %v", err)
+		}
+		t.Fatal(err)
+	}
+	symParentStore := NewStore(filepath.Join(symDir, "state.json"))
+	if _, err := symParentStore.Load(); err == nil {
+		t.Fatal("expected Store.Load to reject symlinked parent directory")
+	}
+	if err := symParentStore.Save([]Receipt{{ID: "x"}}); err == nil {
+		t.Fatal("expected Store.Save to reject symlinked parent directory")
+	}
+}
+
+func TestManagedWorkflowSectionFencedProseAndDuplicates(t *testing.T) {
+	proseAndFence := strings.Join([]string{
+		"# Header",
+		"",
+		"Mention " + ManagedWorkflowBegin + " inline in prose.",
+		"Mention " + ManagedWorkflowEnd + " inline in prose.",
+		"",
+		"```markdown",
+		ManagedWorkflowBegin,
+		"example backtick fence",
+		ManagedWorkflowEnd,
+		"```",
+		"",
+		"~~~markdown",
+		LegacyManagedWorkflowBegin,
+		"example tilde fence",
+		LegacyManagedWorkflowEnd,
+		"~~~",
+		"",
+	}, "\n")
+
+	if HasManagedWorkflowSection([]byte(proseAndFence)) {
+		t.Fatalf("expected inline prose and fenced markers not to match")
+	}
+	if stripped, ok := StripManagedWorkflowSection([]byte(proseAndFence)); ok || string(stripped) != proseAndFence {
+		t.Fatalf("expected prose and fenced markers untouched on strip, ok=%v, got:\n%s", ok, string(stripped))
+	}
+
+	mergedFence := string(MergeConfigContent([]byte(proseAndFence), []byte("real rules")))
+	if !strings.Contains(mergedFence, "example backtick fence") || !strings.Contains(mergedFence, "example tilde fence") {
+		t.Fatalf("expected fenced examples preserved on merge, got:\n%s", mergedFence)
+	}
+	if strings.Count(mergedFence, "\n"+ManagedWorkflowBegin+"\n") != 2 {
+		t.Fatalf("expected fenced marker line plus one real begin line, got:\n%s", mergedFence)
+	}
+	strippedFence, ok := StripManagedWorkflowSection([]byte(mergedFence))
+	if !ok {
+		t.Fatal("expected real managed section stripped while leaving fenced examples")
+	}
+	if !strings.Contains(string(strippedFence), "example backtick fence") || !strings.Contains(string(strippedFence), "example tilde fence") {
+		t.Fatalf("expected fenced examples preserved after stripping real block, got:\n%s", string(strippedFence))
+	}
+	if strings.Contains(string(strippedFence), "real rules") {
+		t.Fatalf("expected real rules removed after strip, got:\n%s", string(strippedFence))
+	}
+
+	coexisting := strings.Join([]string{
+		"# Top",
+		"",
+		ManagedWorkflowBegin,
+		"old sdlc",
+		ManagedWorkflowEnd,
+		"",
+		"# Middle",
+		"",
+		LegacyManagedWorkflowBegin,
+		"old legacy",
+		LegacyManagedWorkflowEnd,
+		"",
+		"# Bottom",
+		"",
+	}, "\n")
+
+	strippedBoth, ok := StripManagedWorkflowSection([]byte(coexisting))
+	if !ok {
+		t.Fatal("expected coexisting managed blocks stripped")
+	}
+	wantStripped := "# Top\n\n# Middle\n\n# Bottom\n"
+	if string(strippedBoth) != wantStripped {
+		t.Fatalf("unexpected stripped coexisting output: got %q, want %q", string(strippedBoth), wantStripped)
+	}
+
+	mergedBoth := string(MergeConfigContent([]byte(coexisting), []byte("fresh rules")))
+	if strings.Count(mergedBoth, ManagedWorkflowBegin) != 1 || strings.Count(mergedBoth, ManagedWorkflowEnd) != 1 {
+		t.Fatalf("expected exactly one SDLC block after merging coexisting blocks, got:\n%s", mergedBoth)
+	}
+	if strings.Contains(mergedBoth, LegacyManagedWorkflowBegin) || strings.Contains(mergedBoth, LegacyManagedWorkflowEnd) {
+		t.Fatalf("expected legacy block removed after merging coexisting blocks, got:\n%s", mergedBoth)
+	}
+	if strings.Contains(mergedBoth, "old sdlc") || strings.Contains(mergedBoth, "old legacy") {
+		t.Fatalf("expected stale rules removed after merge, got:\n%s", mergedBoth)
+	}
+	if !strings.Contains(mergedBoth, "# Top") || !strings.Contains(mergedBoth, "# Middle") || !strings.Contains(mergedBoth, "# Bottom") || !strings.Contains(mergedBoth, "fresh rules") {
+		t.Fatalf("expected surrounding content and fresh rules preserved, got:\n%s", mergedBoth)
+	}
+
+	legacyFirst := strings.Join([]string{
+		LegacyManagedWorkflowBegin,
+		"legacy first",
+		LegacyManagedWorkflowEnd,
+		"",
+		ManagedWorkflowBegin,
+		"sdlc second",
+		ManagedWorkflowEnd,
+		"",
+	}, "\n")
+	mergedLegacyFirst := string(MergeConfigContent([]byte(legacyFirst), []byte("deduped rules")))
+	if strings.Count(mergedLegacyFirst, ManagedWorkflowBegin) != 1 || strings.Contains(mergedLegacyFirst, LegacyManagedWorkflowBegin) {
+		t.Fatalf("expected legacy-first coexisting blocks deduplicated, got:\n%s", mergedLegacyFirst)
+	}
+	strippedLegacyFirst, ok := StripManagedWorkflowSection([]byte(legacyFirst))
+	if !ok || strippedLegacyFirst != nil {
+		t.Fatalf("expected nil after stripping both coexisting blocks, got ok=%v, content=%q", ok, string(strippedLegacyFirst))
 	}
 }

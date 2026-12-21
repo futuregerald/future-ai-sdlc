@@ -87,9 +87,9 @@ Show the user what will be exported with sane defaults:
  - *.backup dirs, patch.log, .DS_Store
 
 ### Symlinks detected
- - skills -> futuregerald-claude-plugin/skills
- - commands -> futuregerald-claude-plugin/commands
- - agents -> futuregerald-claude-plugin/agents
+ - skills -> future-ai-sdlc/skills
+ - commands -> future-ai-sdlc/commands
+ - agents -> future-ai-sdlc/agents
 
 ### External binaries detected
  - codebase-memory-mcp at ~/.local/bin/codebase-memory-mcp (referenced in settings.json)
@@ -230,7 +230,7 @@ Write `manifest.json` to the staging directory with:
 ```json
 {
   "version": 1,
-  "pluginVersion": "<read from `skill-installer version` if available, otherwise 'unknown'>",
+  "pluginVersion": "<read from `sdlc version` if available, otherwise 'unknown'>",
   "exportedAt": "<ISO 8601 timestamp>",
   "sourceUser": "<current username>",
   "sourceHome": "<$HOME>",
@@ -270,7 +270,7 @@ Contents:
  - channels/ (1 channel, .env excluded)
  - plugins (registry + 2 marketplaces)
  - projects/ (8 projects)
- - 3 symlinks recorded (skills, commands, agents -> futuregerald-claude-plugin)
+ - 3 symlinks recorded (skills, commands, agents -> future-ai-sdlc)
  - 1 external binary noted (codebase-memory-mcp)
 
 To import on another machine:

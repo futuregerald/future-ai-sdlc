@@ -1,6 +1,6 @@
 version: 2
 
-project_name: skill-installer
+project_name: sdlc
 
 before:
   hooks:
@@ -18,7 +18,7 @@ builds:
       - arm64
     ldflags:
       - -s -w -X main.version={{.Version}}
-    binary: skill-installer
+    binary: sdlc
 
 archives:
   - format: tar.gz
@@ -44,6 +44,6 @@ changelog:
 release:
   github:
     owner: futuregerald
-    name: futuregerald-claude-plugin
+    name: future-ai-sdlc
   draft: false
   prerelease: auto

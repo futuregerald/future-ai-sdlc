@@ -85,9 +85,9 @@ Target: newuser@darwin (/Users/newuser)
  - context-mode/
 
 ### Symlinks to restore
- - skills -> futuregerald-claude-plugin/skills
- - commands -> futuregerald-claude-plugin/commands
- - agents -> futuregerald-claude-plugin/agents
+ - skills -> future-ai-sdlc/skills
+ - commands -> future-ai-sdlc/commands
+ - agents -> future-ai-sdlc/agents
 
 ### External binaries (manual setup needed)
  - codebase-memory-mcp — was at ~/.local/bin/codebase-memory-mcp
@@ -321,11 +321,11 @@ fi
 For each symlink in the manifest:
 
 ```bash
-# Example: skills -> futuregerald-claude-plugin/skills
-REPO_NAME="futuregerald-claude-plugin"
+# Example: skills -> future-ai-sdlc/skills
+REPO_NAME="future-ai-sdlc"
 SUBPATH="skills"
 LINK_NAME="skills"
-ORIGINAL_TARGET="/Users/alice/Documents/dev/futuregerald-claude-plugin/skills"
+ORIGINAL_TARGET="/Users/alice/Documents/dev/future-ai-sdlc/skills"
 
 # Try the original path with home dir fixed
 FIXED_TARGET="${ORIGINAL_TARGET/$SOURCE_HOME/$CURRENT_HOME}"
@@ -441,9 +441,9 @@ Applied:
  - projects/ (added 8 projects)
 
 Symlinks:
- - skills -> ~/Documents/dev/futuregerald-claude-plugin/skills
- - commands -> ~/Documents/dev/futuregerald-claude-plugin/commands
- - agents -> ~/Documents/dev/futuregerald-claude-plugin/agents
+ - skills -> ~/Documents/dev/future-ai-sdlc/skills
+ - commands -> ~/Documents/dev/future-ai-sdlc/commands
+ - agents -> ~/Documents/dev/future-ai-sdlc/agents
 
 Action needed:
  - Run `claude plugins sync` to install plugins

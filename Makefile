@@ -1,4 +1,4 @@
-BINARY_NAME=skill-installer
+BINARY_NAME=sdlc
 VERSION=4.0.0
 
 PYTEST_DIRS=\
