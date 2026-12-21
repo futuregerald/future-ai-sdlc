@@ -3,6 +3,7 @@ package backup
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -140,15 +141,14 @@ func (m *Manager) CreateSnapshotWithRoot(harness, scope, rootDir, track string, 
 			})
 			continue
 		}
-
-		data, err := os.ReadFile(origPath)
-		if err != nil {
-			return nil, fmt.Errorf("reading %s for backup: %w", origPath, err)
+		if !info.Mode().IsRegular() {
+			continue
 		}
+
 		blobID := fmt.Sprintf("%04d", idx)
 		blobPath := filepath.Join(filesDir, blobID)
-		if err := os.WriteFile(blobPath, data, 0600); err != nil {
-			return nil, fmt.Errorf("writing backup blob %s: %w", blobID, err)
+		if err := copyFileStream(origPath, blobPath, 0600); err != nil {
+			return nil, fmt.Errorf("backing up %s to blob %s: %w", origPath, blobID, err)
 		}
 		manifest.Entries = append(manifest.Entries, BlobEntry{
 			BlobID:       blobID,
@@ -159,11 +159,9 @@ func (m *Manager) CreateSnapshotWithRoot(harness, scope, rootDir, track string, 
 	}
 
 	if stateJSONPath != "" {
-		if info, err := os.Lstat(stateJSONPath); err == nil && !info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
-			if stateBytes, err := os.ReadFile(stateJSONPath); err == nil {
-				if err := os.WriteFile(filepath.Join(snapDir, "state.json.bak"), stateBytes, 0600); err == nil {
-					manifest.HasStateBackup = true
-				}
+		if info, err := os.Lstat(stateJSONPath); err == nil && info.Mode().IsRegular() {
+			if err := copyFileStream(stateJSONPath, filepath.Join(snapDir, "state.json.bak"), 0600); err == nil {
+				manifest.HasStateBackup = true
 			}
 		}
 	}
@@ -351,10 +349,6 @@ func (m *Manager) RestoreSnapshot(id string, stateJSONPath string) (*RestoreResu
 			if !isValidBlobID(entry.BlobID) {
 				return nil, fmt.Errorf("invalid blob id %q in snapshot %s", entry.BlobID, id)
 			}
-			blobBytes, err := os.ReadFile(filepath.Join(snapDir, "files", entry.BlobID))
-			if err != nil {
-				return nil, fmt.Errorf("reading blob %s: %w", entry.BlobID, err)
-			}
 			if info, lErr := os.Lstat(entry.OriginalPath); lErr == nil && info.Mode()&os.ModeSymlink != 0 {
 				if err := os.Remove(entry.OriginalPath); err != nil {
 					return nil, err
@@ -367,8 +361,9 @@ func (m *Manager) RestoreSnapshot(id string, stateJSONPath string) (*RestoreResu
 			if mode == 0 {
 				mode = 0644
 			}
-			if err := os.WriteFile(entry.OriginalPath, blobBytes, mode); err != nil {
-				return nil, err
+			blobPath := filepath.Join(snapDir, "files", entry.BlobID)
+			if err := copyFileStream(blobPath, entry.OriginalPath, mode); err != nil {
+				return nil, fmt.Errorf("restoring blob %s: %w", entry.BlobID, err)
 			}
 			res.RestoredFiles = append(res.RestoredFiles, entry.OriginalPath)
 		} else {
@@ -603,10 +598,6 @@ func (m *Manager) RestoreSingleFile(id string, targetPath string) (bool, error) 
 		if !isValidBlobID(entry.BlobID) {
 			return false, fmt.Errorf("invalid blob id %q", entry.BlobID)
 		}
-		blobBytes, err := os.ReadFile(filepath.Join(snapDir, "files", entry.BlobID))
-		if err != nil {
-			return false, err
-		}
 		if err := os.MkdirAll(filepath.Dir(cleanTarget), 0755); err != nil {
 			return false, err
 		}
@@ -614,12 +605,70 @@ func (m *Manager) RestoreSingleFile(id string, targetPath string) (bool, error) 
 		if mode == 0 {
 			mode = 0644
 		}
-		if err := os.WriteFile(cleanTarget, blobBytes, mode); err != nil {
+		if err := copyFileStream(filepath.Join(snapDir, "files", entry.BlobID), cleanTarget, mode); err != nil {
 			return false, err
 		}
 		return true, nil
 	}
 	return false, nil
+}
+
+func copyFileStream(src, dst string, mode os.FileMode) error {
+	srcInfo, err := os.Lstat(src)
+	if err != nil {
+		return err
+	}
+	if !srcInfo.Mode().IsRegular() {
+		return fmt.Errorf("refusing to copy non-regular file %s", src)
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	st, err := in.Stat()
+	if err != nil {
+		return err
+	}
+	if !st.Mode().IsRegular() {
+		return fmt.Errorf("refusing to copy non-regular file %s", src)
+	}
+
+	tmp, err := os.CreateTemp(filepath.Dir(dst), ".sdlc-bak-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	removeTmp := true
+	defer func() {
+		if removeTmp {
+			_ = os.Remove(tmpName)
+		}
+	}()
+
+	if _, err := io.Copy(tmp, in); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if mode == 0 {
+		mode = 0600
+	}
+	if err := os.Chmod(tmpName, mode); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, dst); err != nil {
+		return err
+	}
+	removeTmp = false
+	return nil
 }
 
 func PruneEmptyParents(dir string, maxLevels int) {

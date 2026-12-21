@@ -633,3 +633,77 @@ func TestExpandPath_CrossOSAndTilde(t *testing.T) {
 		t.Errorf("windows ExpandPath(abs) = %q, want D:\\other\\repo", got)
 	}
 }
+
+func TestFlowsDirAndPrismDataDir(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("PRISM_DATA_DIR", filepath.Join(tmp, "env-prism"))
+
+	macEnv := Env{GOOS: "darwin", HomeDir: "/Users/alice"}
+	if runtime.GOOS == "darwin" {
+		macEnv.HomeDir = tmp
+	}
+	wantFlows := macEnv.AppStateDir() + "/flows"
+	if got := macEnv.FlowsDir(); got != wantFlows {
+		t.Errorf("FlowsDir = %q, want %q", got, wantFlows)
+	}
+	wantDefaultPrism := macEnv.HomeDir + "/.prism-mcp"
+	if got := macEnv.PrismDataDir(); got != wantDefaultPrism {
+		t.Errorf("PrismDataDir without override must ignore PRISM_DATA_DIR env var: got %q, want %q", got, wantDefaultPrism)
+	}
+
+	overridePath := filepath.Join(tmp, "custom-prism")
+	macOverride := Env{GOOS: "darwin", HomeDir: macEnv.HomeDir, PrismDataDirOverride: overridePath + "/"}
+	if got := macOverride.PrismDataDir(); got != filepath.Clean(overridePath) {
+		t.Errorf("PrismDataDir with abs override = %q, want %q", got, filepath.Clean(overridePath))
+	}
+
+	relOverride := Env{GOOS: "darwin", HomeDir: macEnv.HomeDir, PrismDataDirOverride: "relative/prism"}
+	if got := relOverride.PrismDataDir(); got != wantDefaultPrism {
+		t.Errorf("PrismDataDir with relative override = %q, want fallback %q", got, wantDefaultPrism)
+	}
+
+	dotDotOverride := Env{GOOS: "darwin", HomeDir: macEnv.HomeDir, PrismDataDirOverride: "/Users/alice/../escape"}
+	if got := dotDotOverride.PrismDataDir(); got != wantDefaultPrism {
+		t.Errorf("PrismDataDir with .. override = %q, want fallback %q", got, wantDefaultPrism)
+	}
+
+	emptyHome := Env{GOOS: "darwin", HomeDir: "", PrismDataDirOverride: "relative/prism"}
+	if got := emptyHome.PrismDataDir(); got != "" {
+		t.Errorf("PrismDataDir with invalid override and empty home = %q, want empty", got)
+	}
+	if got := emptyHome.FlowsDir(); got != "" {
+		t.Errorf("FlowsDir with empty home = %q, want empty", got)
+	}
+
+	winEnv := Env{GOOS: "windows", HomeDir: `C:\Users\alice`, AppData: `C:\Users\alice\AppData\Roaming`}
+	if runtime.GOOS != "windows" {
+		if got := winEnv.FlowsDir(); got != `C:\Users\alice\AppData\Roaming\sdlc\flows` {
+			t.Errorf("windows FlowsDir = %q", got)
+		}
+		if got := winEnv.PrismDataDir(); got != `C:\Users\alice\.prism-mcp` {
+			t.Errorf("windows PrismDataDir default = %q", got)
+		}
+		winOverride := Env{GOOS: "windows", HomeDir: `C:\Users\alice`, PrismDataDirOverride: `D:\prism\data\`}
+		if got := winOverride.PrismDataDir(); got != `D:\prism\data` {
+			t.Errorf("windows PrismDataDir override = %q, want D:\\prism\\data", got)
+		}
+		winBadOverride := Env{GOOS: "windows", HomeDir: `C:\Users\alice`, PrismDataDirOverride: `D:\prism\..\escape`}
+		if got := winBadOverride.PrismDataDir(); got != `C:\Users\alice\.prism-mcp` {
+			t.Errorf("windows PrismDataDir .. override = %q, want fallback", got)
+		}
+		winPosixTmp := Env{GOOS: "windows", HomeDir: tmp, PrismDataDirOverride: filepath.Join(tmp, "prism-posix")}
+		if got := winPosixTmp.PrismDataDir(); got != filepath.Join(tmp, "prism-posix") {
+			t.Errorf("windows PrismDataDir with POSIX temp path = %q, want %q", got, filepath.Join(tmp, "prism-posix"))
+		}
+	}
+
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	fromOS := EnvFromOS()
+	if fromOS.PrismDataDirOverride != filepath.Join(tmp, "env-prism") {
+		t.Errorf("EnvFromOS PrismDataDirOverride = %q, want %q", fromOS.PrismDataDirOverride, filepath.Join(tmp, "env-prism"))
+	}
+	if got := fromOS.PrismDataDir(); got != filepath.Join(tmp, "env-prism") {
+		t.Errorf("EnvFromOS PrismDataDir = %q, want %q", got, filepath.Join(tmp, "env-prism"))
+	}
+}
