@@ -21,11 +21,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/backup"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/catalog"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/installer"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/platform"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/state"
+	"github.com/futuregerald/future-ai-sdlc/internal/backup"
+	"github.com/futuregerald/future-ai-sdlc/internal/catalog"
+	"github.com/futuregerald/future-ai-sdlc/internal/installer"
+	"github.com/futuregerald/future-ai-sdlc/internal/platform"
+	"github.com/futuregerald/future-ai-sdlc/internal/state"
 )
 
 func isValidCommitSHA(sha string) bool {
@@ -79,7 +79,7 @@ func isValidSemverTag(v string) bool {
 }
 
 const (
-	DefaultRepo        = "futuregerald/futuregerald-claude-plugin"
+	DefaultRepo        = "futuregerald/future-ai-sdlc"
 	maxSingleFileBytes = 10 * 1024 * 1024
 	maxArchiveBytes    = 100 * 1024 * 1024
 )
@@ -405,7 +405,7 @@ func Apply(ctx context.Context, runner Runner, env platform.Env, receipt state.R
 		return nil, "", fmt.Errorf("downloading tarball/main via gh: %w", err)
 	}
 
-	tmpDir, err := os.MkdirTemp("", "skill-installer-update-*")
+	tmpDir, err := os.MkdirTemp("", "sdlc-update-*")
 	if err != nil {
 		return nil, "", err
 	}
@@ -564,12 +564,12 @@ func SelfUpgradeBinary(ctx context.Context, env platform.Env, exePath, targetVer
 	baseReleaseURL = strings.TrimRight(baseReleaseURL, "/")
 
 	ext := "tar.gz"
-	binName := "skill-installer"
+	binName := "sdlc"
 	if env.GOOS == "windows" {
 		ext = "zip"
-		binName = "skill-installer.exe"
+		binName = "sdlc.exe"
 	}
-	archiveName := fmt.Sprintf("skill-installer_%s_%s_%s.%s", normVer, env.GOOS, env.GOARCH, ext)
+	archiveName := fmt.Sprintf("sdlc_%s_%s_%s.%s", normVer, env.GOOS, env.GOARCH, ext)
 	checksumsURL := baseReleaseURL + "/checksums.txt"
 	archiveURL := baseReleaseURL + "/" + archiveName
 
@@ -622,7 +622,7 @@ func SelfUpgradeBinary(ctx context.Context, env platform.Env, exePath, targetVer
 		return "", fmt.Errorf("archive download HTTP %d", resp2.StatusCode)
 	}
 
-	tmpDir, err := os.MkdirTemp("", "skill-installer-self-*")
+	tmpDir, err := os.MkdirTemp("", "sdlc-self-*")
 	if err != nil {
 		return "", err
 	}

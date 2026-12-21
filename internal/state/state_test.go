@@ -7,9 +7,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/backup"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/catalog"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/platform"
+	"github.com/futuregerald/future-ai-sdlc/internal/backup"
+	"github.com/futuregerald/future-ai-sdlc/internal/catalog"
+	"github.com/futuregerald/future-ai-sdlc/internal/platform"
 )
 
 func TestStoreSaveFindAndUninstallPreservesUserAssetsAndHooks(t *testing.T) {
@@ -211,5 +211,40 @@ func TestDiscoverLegacyReceiptSweepsRetiredV3SkillsAndCommands(t *testing.T) {
 	}
 	if _, err := os.Stat(userCustomCmdFile); err != nil {
 		t.Errorf("expected %s preserved on Uninstall: %v", userCustomCmdFile, err)
+	}
+}
+
+func TestManagedWorkflowSectionLegacyCompat(t *testing.T) {
+	legacyDoc := []byte("# Custom Header\n\n" + LegacyManagedWorkflowBegin + "\nold rules\n" + LegacyManagedWorkflowEnd + "\n\n# Footer\n")
+	if !HasManagedWorkflowSection(legacyDoc) {
+		t.Fatal("expected HasManagedWorkflowSection to detect legacy block")
+	}
+
+	merged := string(MergeConfigContent(legacyDoc, []byte("new rules")))
+	if strings.Contains(merged, LegacyManagedWorkflowBegin) || strings.Contains(merged, LegacyManagedWorkflowEnd) {
+		t.Fatalf("expected legacy markers replaced on merge, got:\n%s", merged)
+	}
+	if strings.Count(merged, ManagedWorkflowBegin) != 1 || strings.Count(merged, ManagedWorkflowEnd) != 1 {
+		t.Fatalf("expected exactly one SDLC managed block after merge, got:\n%s", merged)
+	}
+	if !strings.Contains(merged, "# Custom Header") || !strings.Contains(merged, "new rules") || !strings.Contains(merged, "# Footer") {
+		t.Fatalf("expected surrounding content and incoming rules preserved, got:\n%s", merged)
+	}
+
+	strippedLegacy, ok := StripManagedWorkflowSection(legacyDoc)
+	if !ok {
+		t.Fatal("expected StripManagedWorkflowSection to strip legacy block")
+	}
+	if string(strippedLegacy) != "# Custom Header\n\n# Footer\n" {
+		t.Fatalf("unexpected stripped legacy content: %q", string(strippedLegacy))
+	}
+
+	newDoc := []byte(ManagedWorkflowBegin + "\nsdlc rules\n" + ManagedWorkflowEnd + "\n")
+	if !HasManagedWorkflowSection(newDoc) {
+		t.Fatal("expected HasManagedWorkflowSection to detect SDLC block")
+	}
+	strippedNew, ok := StripManagedWorkflowSection(newDoc)
+	if !ok || strippedNew != nil {
+		t.Fatalf("expected empty nil result when stripping sole SDLC block, got ok=%v, content=%q", ok, string(strippedNew))
 	}
 }

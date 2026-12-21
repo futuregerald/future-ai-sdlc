@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
 
-IMAGE_TAG="${SKILL_INSTALLER_E2E_IMAGE:-skill-installer-e2e:local}"
+IMAGE_TAG="${SDLC_E2E_IMAGE:-${SKILL_INSTALLER_E2E_IMAGE:-sdlc-e2e:local}}"
 
 docker build -f e2e/Dockerfile -t "${IMAGE_TAG}" .
 docker run --rm "${IMAGE_TAG}"

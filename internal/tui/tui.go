@@ -10,12 +10,12 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/backup"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/catalog"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/installer"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/platform"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/state"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/updater"
+	"github.com/futuregerald/future-ai-sdlc/internal/backup"
+	"github.com/futuregerald/future-ai-sdlc/internal/catalog"
+	"github.com/futuregerald/future-ai-sdlc/internal/installer"
+	"github.com/futuregerald/future-ai-sdlc/internal/platform"
+	"github.com/futuregerald/future-ai-sdlc/internal/state"
+	"github.com/futuregerald/future-ai-sdlc/internal/updater"
 )
 
 type screenID int
@@ -983,7 +983,7 @@ func (m Model) activeNavMode() string {
 }
 
 func (m Model) renderTopNav() string {
-	left := StepEyebrowStyle.Render("skill-installer v4.0 · SkillBot")
+	left := StepEyebrowStyle.Render("sdlc v4.0 · SkillBot")
 	active := m.activeNavMode()
 	modes := []string{"install", "guide", "update", "restore", "uninstall"}
 	var rendered []string
@@ -1379,7 +1379,7 @@ func (m Model) viewDone() string {
 		summary := fmt.Sprintf("App & Scope:    %s (%s)\nTrack:          %s (%d skills installed)\nSkills folder:  %s\nConfig file:    %s",
 			appName, res.Scope, tr.Name, len(res.Skills), res.Paths.SkillsDir, cfgSummary)
 		if res.BackupID != "" {
-			summary += fmt.Sprintf("\nSafety backup:  %s (restore anytime with `skill-installer restore`)", res.BackupID)
+			summary += fmt.Sprintf("\nSafety backup:  %s (restore anytime with `sdlc restore`)", res.BackupID)
 		}
 		starters := m.StarterPrompts(2)
 		if len(starters) > 0 {
@@ -1547,7 +1547,7 @@ func (m Model) viewUpdate() string {
 	var b strings.Builder
 	targetReceipt := m.selectTargetReceipt()
 	b.WriteString(m.renderBotHeader("SKILL & WORKFLOW UPDATES",
-		fmt.Sprintf("Checking futuregerald/futuregerald-claude-plugin on main for %s (%s · %s)...",
+		fmt.Sprintf("Checking futuregerald/future-ai-sdlc on main for %s (%s · %s)...",
 			HarnessDisplayName(targetReceipt.Harness), targetReceipt.Scope, targetReceipt.RootDir)))
 
 	if len(m.receipts) > 1 {

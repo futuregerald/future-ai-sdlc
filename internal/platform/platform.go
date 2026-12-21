@@ -9,7 +9,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/catalog"
+	"github.com/futuregerald/future-ai-sdlc/internal/backup"
+	"github.com/futuregerald/future-ai-sdlc/internal/catalog"
 )
 
 type Env struct {
@@ -111,18 +112,82 @@ func joinForOS(goos string, parts ...string) string {
 	return joined
 }
 
-func (e Env) AppStateDir() string {
+func (e Env) appStateDirForName(name string) string {
 	if e.GOOS == "windows" {
 		base := e.AppData
 		if base == "" {
 			base = joinForOS(e.GOOS, e.HomeDir, "AppData", "Roaming")
 		}
-		return joinForOS(e.GOOS, base, "skill-installer")
+		return joinForOS(e.GOOS, base, name)
 	}
 	if e.XDGConfigHome != "" {
-		return joinForOS(e.GOOS, e.XDGConfigHome, "skill-installer")
+		return joinForOS(e.GOOS, e.XDGConfigHome, name)
 	}
-	return joinForOS(e.GOOS, e.HomeDir, ".config", "skill-installer")
+	return joinForOS(e.GOOS, e.HomeDir, ".config", name)
+}
+
+func (e Env) LegacyAppStateDir() string {
+	return e.appStateDirForName("skill-installer")
+}
+
+func isRealDirNoSymlinks(p string) bool {
+	if err := backup.RejectSymlinkInChain(p); err != nil {
+		return false
+	}
+	info, err := os.Lstat(p)
+	if err != nil {
+		return false
+	}
+	return info.Mode()&os.ModeSymlink == 0 && info.IsDir()
+}
+
+func (e Env) AppStateDir() string {
+	canonical := e.appStateDirForName("sdlc")
+	if e.GOOS == runtime.GOOS {
+		if _, err := os.Lstat(canonical); os.IsNotExist(err) {
+			legacy := e.LegacyAppStateDir()
+			if isRealDirNoSymlinks(legacy) {
+				return legacy
+			}
+		}
+	}
+	return canonical
+}
+
+func (e Env) MigrateLegacyStateDir() error {
+	if e.GOOS != runtime.GOOS {
+		return nil
+	}
+	canonical := e.appStateDirForName("sdlc")
+	legacy := e.LegacyAppStateDir()
+	if err := backup.RejectSymlinkInChain(canonical); err != nil {
+		return err
+	}
+	if err := backup.RejectSymlinkInChain(legacy); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(canonical); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	info, err := os.Lstat(legacy)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("refusing to migrate symlinked legacy state dir %s", legacy)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("legacy state path %s is not a directory", legacy)
+	}
+	if err := os.MkdirAll(filepath.Dir(canonical), 0700); err != nil {
+		return err
+	}
+	return os.Rename(legacy, canonical)
 }
 
 func (e Env) StateFilePath() string {

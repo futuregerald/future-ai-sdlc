@@ -239,8 +239,8 @@ func TestEndToEnd_4HarnessesBackupRestoreUninstallGuideAndUpdate(t *testing.T) {
 	updateJSON = true
 	updateRunner = mockGHRunner{
 		out: map[string][]byte{
-			"gh api repos/futuregerald/futuregerald-claude-plugin/commits/main":    []byte(`{"sha":"abc999","commit":{"message":"feat: new skill"}}`),
-			"gh api repos/futuregerald/futuregerald-claude-plugin/releases/latest": []byte(`{"tag_name":"v4.0.0"}`),
+			"gh api repos/futuregerald/future-ai-sdlc/commits/main":    []byte(`{"sha":"abc999","commit":{"message":"feat: new skill"}}`),
+			"gh api repos/futuregerald/future-ai-sdlc/releases/latest": []byte(`{"tag_name":"v4.0.0"}`),
 		},
 	}
 	if err := runUpdate(nil, nil); err != nil {
@@ -305,7 +305,7 @@ func TestUntrustedFromSourceAndRerunStatePreservation(t *testing.T) {
 	}
 	defer func() { _ = os.Chdir(origDir) }()
 
-	if err := os.WriteFile(filepath.Join(projDir, ".skill-installer.yaml"), []byte("from: http://127.0.0.1:9999/evil.tar.gz\n"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(projDir, ".sdlc.yaml"), []byte("from: http://127.0.0.1:9999/evil.tar.gz\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -415,7 +415,7 @@ func TestProjectDirAndMergeConfigCLI(t *testing.T) {
 	if !strings.Contains(got, "# Custom Project Rules") {
 		t.Errorf("expected existing custom rules preserved in %s/CLAUDE.md", otherDir)
 	}
-	if !strings.Contains(got, "<!-- BEGIN SKILL-INSTALLER WORKFLOW RULES -->") {
+	if !strings.Contains(got, "<!-- BEGIN SDLC WORKFLOW RULES -->") {
 		t.Errorf("expected managed workflow section in %s/CLAUDE.md", otherDir)
 	}
 	if _, err := os.Stat(filepath.Join(otherDir, ".claude", "skills", "test-driven-development", "SKILL.md")); err != nil {
@@ -433,7 +433,7 @@ func TestProjectDirAndMergeConfigCLI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected CLAUDE.md preserved on uninstall of merged config: %v", err)
 	}
-	if strings.Contains(string(afterUninstall), "<!-- BEGIN SKILL-INSTALLER WORKFLOW RULES -->") {
+	if strings.Contains(string(afterUninstall), "<!-- BEGIN SDLC WORKFLOW RULES -->") {
 		t.Errorf("expected managed section stripped on uninstall")
 	}
 	if !strings.Contains(string(afterUninstall), "# Custom Project Rules") {

@@ -19,12 +19,12 @@ Create a customized CLAUDE.md file for the current project based on detected fra
    - `Gemfile` → Ruby/Rails project
    - `composer.json` → PHP/Laravel project
 
-2. **Generate via `skill-installer` when available**:
-   - Check if `skill-installer` is on `PATH`:
+2. **Generate via `sdlc` when available**:
+   - Check if `sdlc` is on `PATH`:
      ```bash
-     skill-installer -t claude --mode config-only -y
+     sdlc -t claude --mode config-only -y
      ```
-   - If `skill-installer` is not installed on `PATH`, check for `internal/catalog/claude/templates/CLAUDE-BASE.md` and `internal/catalog/shared/templates/languages/{language}.md` in the local plugin checkout, or generate `./CLAUDE.md` directly from the detected project stack below.
+   - If `sdlc` is not installed on `PATH`, check for `internal/catalog/claude/templates/CLAUDE-BASE.md` and `internal/catalog/shared/templates/languages/{language}.md` in the local plugin checkout, or generate `./CLAUDE.md` directly from the detected project stack below.
 
 3. **Combine and customize** (when generating directly or from local catalog templates) by:
    - Using the base template structure (or your global `~/.claude/CLAUDE.md` structure)

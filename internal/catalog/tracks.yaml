@@ -146,7 +146,7 @@ tracks:
   skills:
   - plugin-updater
 explainers:
-  repo_overview: skill-installer sets up curated packs of AI agent skills, slash commands, subagents,
+  repo_overview: sdlc sets up curated packs of AI agent skills, slash commands, subagents,
     and workspace guidelines for Claude Code, Google Antigravity, Zed Editor, and OpenCode across macOS,
     Linux, and Windows. Instead of dumping 50+ files into your config at once, you pick a track tailored
     to how you work—whether that is the full 12-phase engineering lifecycle, a lightweight 8-skill starter
@@ -163,11 +163,11 @@ explainers:
       directly in chat. Claude Code and OpenCode use installed command files; Antigravity and Zed register
       every installed skill as a native /<skill> command.
   - title: Safety Backups & One-Command Restore
-    summary: Before overwriting any existing file, skill-installer saves an out-of-band backup snapshot
-      (on by default; skip anytime with --no-backup) so `skill-installer restore` or `skill-installer
+    summary: Before overwriting any existing file, sdlc saves an out-of-band backup snapshot
+      (on by default; skip anytime with --no-backup) so `sdlc restore` or `sdlc
       uninstall` can roll back cleanly.
-  - title: Staying Updated (/plugin-update & skill-installer update)
-    summary: Run `skill-installer update` in your terminal (uses `gh` CLI) or type `/plugin-update` inside
+  - title: Staying Updated (/plugin-update & sdlc update)
+    summary: Run `sdlc update` in your terminal (uses `gh` CLI) or type `/plugin-update` inside
       your AI assistant (uses `gh` CLI or GitHub MCP) to see a plain-English changelog and pull the latest
       skills from main.
 skills:
@@ -548,8 +548,8 @@ skills:
   category: Research, Browser & Meta
   slash_command: /plugin-update
   short: Check for and install live skill and workflow updates from main via gh CLI or GitHub MCP.
-  long: Checks futuregerald/futuregerald-claude-plugin (main) for new or updated skills and CLI releases
-    using either skill-installer + gh CLI or your connected GitHub MCP server, summarizes changes in plain
+  long: Checks futuregerald/future-ai-sdlc (main) for new or updated skills and CLI releases
+    using either sdlc + gh CLI or your connected GitHub MCP server, summarizes changes in plain
     English, and updates with optional backup.
   starter_prompt: /plugin-update Check if there are any updates to my installed skills
 - name: antigravity-orchestration

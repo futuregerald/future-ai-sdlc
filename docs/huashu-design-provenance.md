@@ -144,7 +144,7 @@ Two checks, because they prove different things.
 installer's synthetic test fixtures:
 
 ```bash
-go build -o /tmp/skill-installer . && /tmp/skill-installer list | grep huashu
+go build -o /tmp/sdlc . && /tmp/sdlc list | grep huashu
 ```
 
 The row must print, and its description must be the one you just vendored. This is the

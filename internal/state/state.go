@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/backup"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/catalog"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/platform"
+	"github.com/futuregerald/future-ai-sdlc/internal/backup"
+	"github.com/futuregerald/future-ai-sdlc/internal/catalog"
+	"github.com/futuregerald/future-ai-sdlc/internal/platform"
 )
 
 type Receipt struct {
@@ -415,18 +415,34 @@ func DiscoverLegacyReceipt(env platform.Env, cat *catalog.Catalog, harness, scop
 }
 
 const (
-	ManagedWorkflowBegin = "<!-- BEGIN SKILL-INSTALLER WORKFLOW RULES -->"
-	ManagedWorkflowEnd   = "<!-- END SKILL-INSTALLER WORKFLOW RULES -->"
+	ManagedWorkflowBegin       = "<!-- BEGIN SDLC WORKFLOW RULES -->"
+	ManagedWorkflowEnd         = "<!-- END SDLC WORKFLOW RULES -->"
+	LegacyManagedWorkflowBegin = "<!-- BEGIN SKILL-INSTALLER WORKFLOW RULES -->"
+	LegacyManagedWorkflowEnd   = "<!-- END SKILL-INSTALLER WORKFLOW RULES -->"
 )
 
-func HasManagedWorkflowSection(content []byte) bool {
-	s := string(content)
-	bIdx := strings.Index(s, ManagedWorkflowBegin)
-	if bIdx < 0 {
-		return false
+func findManagedWorkflowSpan(s string) (int, int, bool) {
+	pairs := [][2]string{
+		{ManagedWorkflowBegin, ManagedWorkflowEnd},
+		{LegacyManagedWorkflowBegin, LegacyManagedWorkflowEnd},
 	}
-	eIdx := strings.Index(s[bIdx+len(ManagedWorkflowBegin):], ManagedWorkflowEnd)
-	return eIdx >= 0
+	for _, pair := range pairs {
+		bIdx := strings.Index(s, pair[0])
+		if bIdx < 0 {
+			continue
+		}
+		relEnd := strings.Index(s[bIdx+len(pair[0]):], pair[1])
+		if relEnd < 0 {
+			continue
+		}
+		return bIdx, bIdx + len(pair[0]) + relEnd + len(pair[1]), true
+	}
+	return 0, 0, false
+}
+
+func HasManagedWorkflowSection(content []byte) bool {
+	_, _, ok := findManagedWorkflowSpan(string(content))
+	return ok
 }
 
 func MergeConfigContent(existing, incoming []byte) []byte {
@@ -434,10 +450,7 @@ func MergeConfigContent(existing, incoming []byte) []byte {
 	block := ManagedWorkflowBegin + "\n" + trimmedIncoming + "\n" + ManagedWorkflowEnd
 	s := strings.ReplaceAll(string(existing), "\r\n", "\n")
 
-	if HasManagedWorkflowSection([]byte(s)) {
-		bIdx := strings.Index(s, ManagedWorkflowBegin)
-		relEnd := strings.Index(s[bIdx+len(ManagedWorkflowBegin):], ManagedWorkflowEnd)
-		eIdx := bIdx + len(ManagedWorkflowBegin) + relEnd + len(ManagedWorkflowEnd)
+	if bIdx, eIdx, ok := findManagedWorkflowSpan(s); ok {
 		prefix := strings.TrimRight(s[:bIdx], " \t\n")
 		suffix := strings.TrimLeft(s[eIdx:], " \t\n")
 		var out strings.Builder
@@ -463,12 +476,10 @@ func MergeConfigContent(existing, incoming []byte) []byte {
 
 func StripManagedWorkflowSection(content []byte) ([]byte, bool) {
 	s := strings.ReplaceAll(string(content), "\r\n", "\n")
-	if !HasManagedWorkflowSection([]byte(s)) {
+	bIdx, eIdx, ok := findManagedWorkflowSpan(s)
+	if !ok {
 		return content, false
 	}
-	bIdx := strings.Index(s, ManagedWorkflowBegin)
-	relEnd := strings.Index(s[bIdx+len(ManagedWorkflowBegin):], ManagedWorkflowEnd)
-	eIdx := bIdx + len(ManagedWorkflowBegin) + relEnd + len(ManagedWorkflowEnd)
 	prefix := strings.TrimRight(s[:bIdx], " \t\n")
 	suffix := strings.TrimLeft(s[eIdx:], " \t\n")
 	var combined string

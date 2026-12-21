@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -304,19 +305,31 @@ func TestResolvePaths_24CellMatrix(t *testing.T) {
 }
 
 func TestAppStateDirAndRejectedHarnesses(t *testing.T) {
+	tmp := t.TempDir()
 	winEnv := Env{GOOS: "windows", HomeDir: `C:\Users\alice`, AppData: `C:\Users\alice\AppData\Roaming`}
-	if got := winEnv.AppStateDir(); got != `C:\Users\alice\AppData\Roaming\skill-installer` {
+	if got := winEnv.AppStateDir(); got != `C:\Users\alice\AppData\Roaming\sdlc` {
 		t.Errorf("windows AppStateDir = %q", got)
+	}
+	if got := winEnv.LegacyAppStateDir(); got != `C:\Users\alice\AppData\Roaming\skill-installer` {
+		t.Errorf("windows LegacyAppStateDir = %q", got)
 	}
 
 	linuxEnv := Env{GOOS: "linux", HomeDir: "/home/alice", XDGConfigHome: "/home/alice/.xdg"}
-	if got := linuxEnv.AppStateDir(); got != "/home/alice/.xdg/skill-installer" {
+	if got := linuxEnv.AppStateDir(); got != "/home/alice/.xdg/sdlc" {
 		t.Errorf("linux AppStateDir = %q", got)
 	}
+	if got := linuxEnv.LegacyAppStateDir(); got != "/home/alice/.xdg/skill-installer" {
+		t.Errorf("linux LegacyAppStateDir = %q", got)
+	}
 
-	macEnv := Env{GOOS: "darwin", HomeDir: "/Users/alice"}
-	if got := macEnv.AppStateDir(); got != "/Users/alice/.config/skill-installer" {
-		t.Errorf("darwin AppStateDir = %q", got)
+	macEnv := Env{GOOS: "darwin", HomeDir: tmp}
+	wantMac := filepath.Join(tmp, ".config", "sdlc")
+	if got := macEnv.AppStateDir(); got != wantMac {
+		t.Errorf("darwin AppStateDir = %q, want %q", got, wantMac)
+	}
+	wantMacLegacy := filepath.Join(tmp, ".config", "skill-installer")
+	if got := macEnv.LegacyAppStateDir(); got != wantMacLegacy {
+		t.Errorf("darwin LegacyAppStateDir = %q, want %q", got, wantMacLegacy)
 	}
 
 	for _, bad := range []string{"copilot", "cursor", "vscode", "claude-desktop", "gemini"} {
@@ -324,6 +337,158 @@ func TestAppStateDirAndRejectedHarnesses(t *testing.T) {
 			t.Errorf("expected error for retired harness %q", bad)
 		}
 	}
+}
+
+func TestAppStateDirFallbackAndMigration(t *testing.T) {
+	t.Run("falls back to legacy dir when only legacy exists", func(t *testing.T) {
+		tmp := t.TempDir()
+		t.Setenv("HOME", tmp)
+		t.Setenv("USERPROFILE", tmp)
+		xdg := filepath.Join(tmp, ".xdg")
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		env := Env{GOOS: runtime.GOOS, HomeDir: tmp, XDGConfigHome: xdg}
+		legacy := filepath.Join(xdg, "skill-installer")
+		if err := os.MkdirAll(legacy, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if got := env.AppStateDir(); got != legacy {
+			t.Fatalf("AppStateDir = %q, want legacy %q", got, legacy)
+		}
+	})
+
+	t.Run("prefers canonical sdlc dir when both exist", func(t *testing.T) {
+		tmp := t.TempDir()
+		t.Setenv("HOME", tmp)
+		t.Setenv("USERPROFILE", tmp)
+		xdg := filepath.Join(tmp, ".xdg")
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		env := Env{GOOS: runtime.GOOS, HomeDir: tmp, XDGConfigHome: xdg}
+		canonical := filepath.Join(xdg, "sdlc")
+		legacy := filepath.Join(xdg, "skill-installer")
+		if err := os.MkdirAll(canonical, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(legacy, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if got := env.AppStateDir(); got != canonical {
+			t.Fatalf("AppStateDir = %q, want canonical %q", got, canonical)
+		}
+		if err := env.MigrateLegacyStateDir(); err != nil {
+			t.Fatalf("MigrateLegacyStateDir error: %v", err)
+		}
+		if _, err := os.Stat(legacy); err != nil {
+			t.Fatalf("expected legacy dir untouched when canonical exists: %v", err)
+		}
+	})
+
+	t.Run("refuses symlinked legacy dir and symlinked parent", func(t *testing.T) {
+		tmp := t.TempDir()
+		t.Setenv("HOME", tmp)
+		t.Setenv("USERPROFILE", tmp)
+		xdg := filepath.Join(tmp, ".xdg")
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		target := filepath.Join(tmp, "outside")
+		if err := os.MkdirAll(xdg, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(target, 0700); err != nil {
+			t.Fatal(err)
+		}
+		legacyLink := filepath.Join(xdg, "skill-installer")
+		if err := os.Symlink(target, legacyLink); err != nil {
+			t.Fatal(err)
+		}
+		env := Env{GOOS: runtime.GOOS, HomeDir: tmp, XDGConfigHome: xdg}
+		canonical := filepath.Join(xdg, "sdlc")
+		if got := env.AppStateDir(); got != canonical {
+			t.Fatalf("AppStateDir followed symlinked legacy dir: got %q, want %q", got, canonical)
+		}
+		if err := env.MigrateLegacyStateDir(); err == nil {
+			t.Fatal("expected MigrateLegacyStateDir to refuse symlinked legacy dir")
+		}
+
+		realParent := filepath.Join(tmp, "real-xdg")
+		symParent := filepath.Join(tmp, "sym-xdg")
+		if err := os.MkdirAll(filepath.Join(realParent, "skill-installer"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(realParent, symParent); err != nil {
+			t.Fatal(err)
+		}
+		symEnv := Env{GOOS: runtime.GOOS, HomeDir: tmp, XDGConfigHome: symParent}
+		if got := symEnv.AppStateDir(); got != filepath.Join(symParent, "sdlc") {
+			t.Fatalf("AppStateDir followed symlinked parent: got %q", got)
+		}
+		if err := symEnv.MigrateLegacyStateDir(); err == nil {
+			t.Fatal("expected MigrateLegacyStateDir to refuse symlinked parent")
+		}
+	})
+
+	t.Run("migrates real legacy dir atomically", func(t *testing.T) {
+		tmp := t.TempDir()
+		t.Setenv("HOME", tmp)
+		t.Setenv("USERPROFILE", tmp)
+		xdg := filepath.Join(tmp, ".xdg")
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		env := Env{GOOS: runtime.GOOS, HomeDir: tmp, XDGConfigHome: xdg}
+		legacy := filepath.Join(xdg, "skill-installer")
+		canonical := filepath.Join(xdg, "sdlc")
+		if err := os.MkdirAll(legacy, 0700); err != nil {
+			t.Fatal(err)
+		}
+		stateFile := filepath.Join(legacy, "state.json")
+		if err := os.WriteFile(stateFile, []byte(`{"version":"4"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := env.MigrateLegacyStateDir(); err != nil {
+			t.Fatalf("MigrateLegacyStateDir error: %v", err)
+		}
+		if _, err := os.Lstat(legacy); !os.IsNotExist(err) {
+			t.Fatalf("expected legacy dir moved away, err=%v", err)
+		}
+		gotBytes, err := os.ReadFile(filepath.Join(canonical, "state.json"))
+		if err != nil {
+			t.Fatalf("expected migrated state.json: %v", err)
+		}
+		if string(gotBytes) != `{"version":"4"}` {
+			t.Fatalf("unexpected migrated state.json content: %q", string(gotBytes))
+		}
+	})
+
+	t.Run("ignores non-existent legacy dir", func(t *testing.T) {
+		tmp := t.TempDir()
+		t.Setenv("HOME", tmp)
+		t.Setenv("USERPROFILE", tmp)
+		xdg := filepath.Join(tmp, ".xdg")
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		env := Env{GOOS: runtime.GOOS, HomeDir: tmp, XDGConfigHome: xdg}
+		if err := env.MigrateLegacyStateDir(); err != nil {
+			t.Fatalf("expected nil error when legacy dir absent, got %v", err)
+		}
+	})
+
+	t.Run("refuses non-directory legacy path", func(t *testing.T) {
+		tmp := t.TempDir()
+		t.Setenv("HOME", tmp)
+		t.Setenv("USERPROFILE", tmp)
+		xdg := filepath.Join(tmp, ".xdg")
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		if err := os.MkdirAll(xdg, 0700); err != nil {
+			t.Fatal(err)
+		}
+		legacyFile := filepath.Join(xdg, "skill-installer")
+		if err := os.WriteFile(legacyFile, []byte("not a dir"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		env := Env{GOOS: runtime.GOOS, HomeDir: tmp, XDGConfigHome: xdg}
+		if got := env.AppStateDir(); got != filepath.Join(xdg, "sdlc") {
+			t.Fatalf("AppStateDir fell back to regular file: %q", got)
+		}
+		if err := env.MigrateLegacyStateDir(); err == nil {
+			t.Fatal("expected MigrateLegacyStateDir to refuse non-directory legacy path")
+		}
+	})
 }
 
 func TestWindowsPythonHookCommandAndSweep(t *testing.T) {
@@ -346,7 +511,7 @@ func TestWindowsPythonHookCommandAndSweep(t *testing.T) {
 	}
 
 	tmp := t.TempDir()
-	exe := filepath.Join(tmp, "skill-installer.exe")
+	exe := filepath.Join(tmp, "sdlc.exe")
 	oldExe := exe + ".old"
 	if err := os.WriteFile(oldExe, []byte("old"), 0644); err != nil {
 		t.Fatal(err)

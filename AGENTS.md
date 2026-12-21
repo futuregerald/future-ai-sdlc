@@ -1,8 +1,8 @@
-# `futuregerald-claude-plugin` (`skill-installer` v4.0) — Contributor & AI Agent Guide
+# `future-ai-sdlc` (`sdlc` v4.0) — Contributor & AI Agent Guide
 
 ## 1. Repository Philosophy & Purpose
 
-`futuregerald-claude-plugin` builds **`skill-installer`**, a cross-platform (macOS, Linux, Windows) graphical CLI and packaged catalog of AI agent skills, slash commands, subagents, and harness rules for:
+`future-ai-sdlc` builds **`sdlc`**, a cross-platform (macOS, Linux, Windows) graphical CLI and packaged catalog of AI agent skills, slash commands, subagents, and harness rules for:
 - **Claude Code** (`claude`)
 - **Google Antigravity** (`antigravity`)
 - **Zed Editor** (`zed`)

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/catalog"
+	"github.com/futuregerald/future-ai-sdlc/internal/catalog"
 )
 
 func HarnessLoadLines(harness string) []string {
@@ -53,7 +53,7 @@ func RenderPlainGuide(cat *catalog.Catalog, harness, trackID string) string {
 	}
 
 	b.WriteString(fmt.Sprintf("%s  %s -- Quick Tour & Command Guide (%s / %s)\n",
-		BotAvatar(1), TitleStyle.Render("skill-installer v4.0"), appName, trackName))
+		BotAvatar(1), TitleStyle.Render("sdlc v4.0"), appName, trackName))
 	b.WriteString(strings.Repeat("-", 76) + "\n\n")
 
 	b.WriteString(TitleStyle.Render("1. THE BASICS: SLASH COMMANDS vs. SKILLS") + "\n\n")
@@ -69,8 +69,8 @@ func RenderPlainGuide(cat *catalog.Catalog, harness, trackID string) string {
 
 	b.WriteString(TitleStyle.Render("3. KEEPING SKILLS UPDATED & SAFE") + "\n\n")
 	b.WriteString("  * In your AI chat: Ask \"Are there updates to the plugin?\" or type /plugin-update (uses gh CLI or GitHub MCP).\n")
-	b.WriteString("  * From terminal:   Run `skill-installer update` to check and apply changes from main.\n")
-	b.WriteString("  * Rollback / Undo: Run `skill-installer restore` to roll back a snapshot, or `skill-installer uninstall` to remove.\n\n")
+	b.WriteString("  * From terminal:   Run `sdlc update` to check and apply changes from main.\n")
+	b.WriteString("  * Rollback / Undo: Run `sdlc restore` to roll back a snapshot, or `sdlc uninstall` to remove.\n\n")
 
 	skills, err := cat.TrackSkills(trackID, harness)
 	if err != nil || len(skills) == 0 {

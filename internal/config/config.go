@@ -22,6 +22,10 @@ type Config struct {
 }
 
 var DefaultConfigFiles = []string{
+	".sdlc.yaml",
+	".sdlc.yml",
+	"sdlc.yaml",
+	"sdlc.yml",
 	".skill-installer.yaml",
 	".skill-installer.yml",
 	"skill-installer.yaml",

@@ -12,4 +12,4 @@ Check your installed skills in `~/.claude/skills/` (or `.claude/skills/` in the 
 - **Planning & Shaping:** `/shape` (`craftsmans-wisdom`), `brainstorming`, `/write-a-prd`, `writing-tickets`, `future-writing-plans`
 - **Design & Copy Polish:** `/ui-design` (`huashu-design`), `/copy-edit` (`copywriting` + `marketing-psychology`), `editor-pass`, `no-slop-ui`
 - **Engineering & Review:** `test-driven-development`, `systematic-debugging`, `comprehensive-code-review`, `pull-request-description`, `handoff`
-- **Updates:** Run `/plugin-update` (`plugin-updater`) or `skill-installer update` to check for and install skill updates.
+- **Updates:** Run `/plugin-update` (`plugin-updater`) or `sdlc update` to check for and install skill updates.

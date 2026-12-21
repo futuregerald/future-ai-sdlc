@@ -1,6 +1,6 @@
 # Antigravity configuration
 
-Versioned copy of the Antigravity global rules, harness-native skill overrides, lifecycle role briefs, and circuit-breaker hook. Embedded by `skill-installer` for `--target antigravity` (`skill-installer -t antigravity --global`); Claude Code, Zed, and OpenCode never read these files.
+Versioned copy of the Antigravity global rules, harness-native skill overrides, lifecycle role briefs, and circuit-breaker hook. Embedded by `sdlc` for `--target antigravity` (`sdlc -t antigravity --global`); Claude Code, Zed, and OpenCode never read these files.
 
 Personal, team, tracker and repository specifics never live in these rules, skills or hooks; they live in separate git-ignored files that these files reference (`~/.gemini/config/rules/*.local.md` and `skills/antigravity-orchestration/references/config.md`). Because nothing is stored inline, the tracked files here match the live files under `~/.gemini/` byte-for-byte.
 

@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/catalog"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/platform"
-	"github.com/futuregerald/futuregerald-claude-plugin/internal/state"
+	"github.com/futuregerald/future-ai-sdlc/internal/catalog"
+	"github.com/futuregerald/future-ai-sdlc/internal/platform"
+	"github.com/futuregerald/future-ai-sdlc/internal/state"
 )
 
 func TestGuidedWizardInstallAndPostInstallTour(t *testing.T) {
@@ -289,7 +289,7 @@ func TestStep1CustomProjectDirInlineEditAndStep3MergeReplaceSkip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(mergedContent, "Do not lose this line.") || !strings.Contains(mergedContent, "BEGIN SKILL-INSTALLER WORKFLOW RULES") {
+	if !strings.Contains(mergedContent, "Do not lose this line.") || !strings.Contains(mergedContent, "BEGIN SDLC WORKFLOW RULES") {
 		t.Errorf("expected existing custom rules + managed workflow section in %s, got:\n%s", existingClaudeMD, mergedContent)
 	}
 }

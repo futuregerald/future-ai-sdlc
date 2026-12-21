@@ -1,66 +1,66 @@
-# `skill-installer` (v4.0)
+# `sdlc` (v4.0)
 
-[![Test](https://github.com/futuregerald/futuregerald-claude-plugin/actions/workflows/test.yaml/badge.svg)](https://github.com/futuregerald/futuregerald-claude-plugin/actions/workflows/test.yaml)
-[![Latest Release](https://img.shields.io/github/v/release/futuregerald/futuregerald-claude-plugin)](https://github.com/futuregerald/futuregerald-claude-plugin/releases/latest)
+[![Test](https://github.com/futuregerald/future-ai-sdlc/actions/workflows/test.yaml/badge.svg)](https://github.com/futuregerald/future-ai-sdlc/actions/workflows/test.yaml)
+[![Latest Release](https://img.shields.io/github/v/release/futuregerald/future-ai-sdlc)](https://github.com/futuregerald/future-ai-sdlc/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **Set up a complete, role-matched AI workflow across Claude Code, Claude Desktop, Google Antigravity, Zed, and OpenCode in 60 seconds—without bloating your context window or overwriting your existing rules.**
 
-`skill-installer` is a cross-platform (macOS, Linux, Windows) interactive terminal wizard and CLI that installs **curated tracks** of AI skills, `/slash` commands, adversarial review subagents, and harness rules—preserving your custom `CLAUDE.md`, `GEMINI.md`, or `AGENTS.md` and saving a timestamped rollback snapshot before touching a single file.
+`sdlc` is a cross-platform (macOS, Linux, Windows) interactive terminal wizard and CLI that installs **curated tracks** of AI skills, `/slash` commands, adversarial review subagents, and harness rules—preserving your custom `CLAUDE.md`, `GEMINI.md`, or `AGENTS.md` and saving a timestamped rollback snapshot before touching a single file.
 
 <p align="center">
-  <img src="docs/assets/tui-walkthrough.gif" alt="skill-installer interactive 3-step TUI wizard and command explorer walkthrough" width="900">
+  <img src="docs/assets/tui-walkthrough.gif" alt="sdlc interactive 3-step TUI wizard and command explorer walkthrough" width="900">
   <br>
   <sub>Interactive 3-step TUI wizard &amp; command explorer (<a href="docs/assets/tui-walkthrough.mp4">watch MP4 video</a>)</sub>
 </p>
 
 ---
 
-## Why `skill-installer`?
+## Why `sdlc`?
 
 Dumping 50+ skills into your AI agent all at once backfires: every loaded skill competes for your model's context window and attention, and manual repo scripts often clobber your carefully tuned `CLAUDE.md` or `GEMINI.md`.
 
-| Without `skill-installer` | With `skill-installer` |
+| Without `sdlc` | With `sdlc` |
 |---|---|
 | **Context bloat:** Loading 50+ skills at once crowds out code context and degrades instruction-following | **Role-matched tracks:** Pick a curated track (`8` to `36` skills) built for how you actually work |
 | **Fragile manual setup:** Copying files between `~/.claude/`, `~/.gemini/`, `.agents/`, and `.opencode/` by hand | **One 60-second wizard:** Installs the right layout for **Claude Code**, **Claude Desktop**, **Antigravity**, **Zed**, or **OpenCode** |
 | **Clobbered config files:** Template scripts overwrite your personal or repo `CLAUDE.md` / `GEMINI.md` | **Non-destructive merge + 1-command rollback:** Updates a delimited section inside your existing config after saving a backup |
 | **Serial 1-file subagent loops & cross-harness rule leaks:** Reviewers re-read full files one per turn or inherit rules built for a different runtime | **Harness-tailored batching & read-only hardening:** Pre-packed byte-bounded diff/slice bundles (`build_subagent_context.py`), parallel read/edit batching, explicit read-only reviewer MCP allowlists, and Antigravity-only sleeping Helium `ops` routing |
-| **"Wait, what did that install?":** Digging through Markdown files to remember command names | **Built-in interactive guide (`skill-installer guide`):** Browse every skill, `/slash` command, and copy-ready starter prompt in your terminal |
+| **"Wait, what did that install?":** Digging through Markdown files to remember command names | **Built-in interactive guide (`sdlc guide`):** Browse every skill, `/slash` command, and copy-ready starter prompt in your terminal |
 
 ---
 
 ## Quick Start (60 Seconds)
 
-Download the prebuilt binary for your OS from the [**Latest GitHub Release**](https://github.com/futuregerald/futuregerald-claude-plugin/releases/latest) and run it with no flags to launch the interactive wizard:
+Download the prebuilt binary for your OS from the [**Latest GitHub Release**](https://github.com/futuregerald/future-ai-sdlc/releases/latest) and run it with no flags to launch the interactive wizard:
 
 ### macOS & Linux
 
 ```bash
 # Download the archive for your OS/CPU from Releases, extract, and launch:
-tar -xzf skill-installer_<version>_<os>_<arch>.tar.gz
-./skill-installer
+tar -xzf sdlc_<version>_<os>_<arch>.tar.gz
+./sdlc
 ```
 
 > **macOS Gatekeeper note:** If macOS blocks an unsigned binary downloaded in a browser, clear the quarantine attribute once before running:
 > ```bash
-> xattr -d com.apple.quarantine ./skill-installer
+> xattr -d com.apple.quarantine ./sdlc
 > ```
 
 ### Windows (PowerShell)
 
 ```powershell
-Expand-Archive skill-installer_<version>_windows_amd64.zip -DestinationPath .
-.\skill-installer.exe
+Expand-Archive sdlc_<version>_windows_amd64.zip -DestinationPath .
+.\sdlc.exe
 ```
 
 ### Build from Source (Go 1.24+)
 
 ```bash
-git clone https://github.com/futuregerald/futuregerald-claude-plugin.git
-cd futuregerald-claude-plugin
-go build -o skill-installer .
-./skill-installer
+git clone https://github.com/futuregerald/future-ai-sdlc.git
+cd future-ai-sdlc
+go build -o sdlc .
+./sdlc
 ```
 
 ---
@@ -79,16 +79,16 @@ Every loaded skill competes for your AI agent's context window. Instead of insta
 
 ---
 
-## Interactive Guided Tour (What Happens When You Run `./skill-installer`)
+## Interactive Guided Tour (What Happens When You Run `./sdlc`)
 
-Running `./skill-installer` with no arguments opens the **SkillBot** terminal UI:
+Running `./sdlc` with no arguments opens the **SkillBot** terminal UI:
 
 ### Home Screen — Install, Explore, Update, Restore, or Uninstall
 
 Choose a 60-second guided setup, open the interactive command guide, pull updates from `main`, restore a timestamped backup, or cleanly uninstall.
 
 <p align="center">
-  <img src="docs/assets/tui-home.png" alt="skill-installer Home Screen" width="760">
+  <img src="docs/assets/tui-home.png" alt="sdlc Home Screen" width="760">
 </p>
 
 ### Step 1 of 3 — Pick Your AI App & Scope (Global vs. Project Folder)
@@ -113,9 +113,9 @@ Compare the 5 tracks with plain-English summaries, skill counts, and a recommend
 
 ### Step 3 of 3 — Non-Destructive Config Merge & Automatic Safety Backup
 
-If `skill-installer` detects an existing `CLAUDE.md`, `GEMINI.md`, or `AGENTS.md`, it **never** blindly overwrites your file. You choose how to handle it:
+If `sdlc` detects an existing `CLAUDE.md`, `GEMINI.md`, or `AGENTS.md`, it **never** blindly overwrites your file. You choose how to handle it:
 
-1. **Add / update workflow section in existing config + save backup (Recommended)** — Keeps every line of your existing rules intact and appends/updates a managed block (`<!-- BEGIN SKILL-INSTALLER WORKFLOW RULES -->` … `<!-- END SKILL-INSTALLER WORKFLOW RULES -->`) after saving a full backup snapshot.
+1. **Add / update workflow section in existing config + save backup (Recommended)** — Keeps every line of your existing rules intact and appends/updates a managed block (`<!-- BEGIN SDLC WORKFLOW RULES -->` … `<!-- END SDLC WORKFLOW RULES -->`) after saving a full backup snapshot.
 2. **Replace config with clean track template + save backup** — Snapshots your existing file first, then writes the clean track template.
 3. **Keep my existing config untouched** — Installs skills, subagents, and `/slash` commands without modifying your `CLAUDE.md` / `GEMINI.md` / `AGENTS.md`.
 4. **Replace without saving a backup** — Overwrites directly.
@@ -134,31 +134,31 @@ Every run finishes with exact file paths, your rollback snapshot ID, and **copy-
 
 ---
 
-## Interactive 3-Tab Command & Skill Guide (`skill-installer guide`)
+## Interactive 3-Tab Command & Skill Guide (`sdlc guide`)
 
-Run `skill-installer guide` at any time (or open it directly from the **Setup Complete** screen) for an interactive terminal tour of your installed toolkit:
+Run `sdlc guide` at any time (or open it directly from the **Setup Complete** screen) for an interactive terminal tour of your installed toolkit:
 
 - **Tab 1 (`1. What You Can Type Now`):** Plain-English breakdown of `/slash` commands vs. auto-loaded skills for your specific harness, plus copy-ready prompts.
 - **Tab 2 (`2. How This Toolkit Works`):** Explains why curated tracks protect your context window, how skills vs. subagents vs. rules fit together, and how rollback backups work.
 - **Tab 3 (`3. Skill & Command Explorer`):** Searchable browser of your track's skills (press **`a`** to toggle between your installed track and all 55 catalog skills) with category badges, `/slash` triggers, full descriptions, and starter prompts.
 
 <p align="center">
-  <img src="docs/assets/tui-guide.png" alt="skill-installer guide Interactive 3-Tab Command and Skill Explorer" width="860">
+  <img src="docs/assets/tui-guide.png" alt="sdlc guide Interactive 3-Tab Command and Skill Explorer" width="860">
 </p>
 
 ```bash
 # Open the interactive 3-tab guide
-skill-installer guide
+sdlc guide
 
 # Print a plain-text summary for scripts or non-TTY terminals
-skill-installer guide --target=claude --track=opinionated --yes
+sdlc guide --target=claude --track=opinionated --yes
 ```
 
 ---
 
 ## Supported Harnesses (Desktop Apps & CLIs)
 
-`skill-installer` adapts every skill, subagent, `/slash` command, and rule file to each harness's native directory structure—and coexists cleanly with your existing desktop app settings and MCP servers:
+`sdlc` adapts every skill, subagent, `/slash` command, and rule file to each harness's native directory structure—and coexists cleanly with your existing desktop app settings and MCP servers:
 
 | Harness | CLI & Desktop Coverage | Global Install Paths | Project Install Paths | Coexistence Guarantees |
 |---|---|---|---|---|
@@ -175,50 +175,50 @@ Every action in the interactive wizard is also available via flags for dotfiles,
 
 ```bash
 # Install the Opinionated Dev Workflow globally for Claude Code + Claude Desktop
-skill-installer --target=claude --global --track=opinionated --backup=true --yes
+sdlc --target=claude --global --track=opinionated --backup=true --yes
 
 # Non-destructively merge the workflow block into an existing CLAUDE.md / GEMINI.md / AGENTS.md
-skill-installer --target=claude --global --track=opinionated --merge-config --backup=true --yes
+sdlc --target=claude --global --track=opinionated --merge-config --backup=true --yes
 
 # Install the Product & Strategy track into a single project repository
-skill-installer --target=claude --project=/path/to/repo --track=product --yes
+sdlc --target=claude --project=/path/to/repo --track=product --yes
 
 # Install a custom subset of skills for Zed Editor
-skill-installer --target=zed --global --track=custom \
+sdlc --target=zed --global --track=custom \
   --skills=brainstorming,future-writing-plans,test-driven-development,comprehensive-code-review --yes
 
 # List all tracks and catalog skills (or filter by --target / --track)
-skill-installer list --target=claude
+sdlc list --target=claude
 
 # Check for and apply upstream skill updates from main (saves a backup first)
-skill-installer update --apply --yes
+sdlc update --apply --yes
 
 # Restore the latest safety backup (or pass --id=<backup-id>)
-skill-installer restore --yes
+sdlc restore --yes
 
 # Uninstall plugin-managed files while keeping your custom skills untouched
-skill-installer uninstall --target=claude --global --yes
+sdlc uninstall --target=claude --global --yes
 ```
 
 ---
 
 ## Updating, Restoring Backups & Uninstalling
 
-### Updating Installed Skills (`skill-installer update` or `/plugin-update`)
+### Updating Installed Skills (`sdlc update` or `/plugin-update`)
 
 Skill, `/slash` command, subagent, and workflow rule updates ship continuously on `main`—you **do not** need to wait for a new GitHub Release or re-download the binary to get new or updated skills:
 
 - **From your AI chat session:** Type `/plugin-update` in Claude Code, Antigravity, Zed, or OpenCode.
-- **From your terminal:** Run `skill-installer update` (or choose **Check for skill & workflow updates** on the home screen). It compares your installed commit SHA against the latest commit on `main`, lists the exact commits and skills that changed, saves a rollback snapshot, and refreshes your installed track directly from `main`.
-- **Upgrading the CLI binary itself (major releases only):** GitHub Releases are only cut when the `skill-installer` binary itself has major changes. When a new binary release is available, `skill-installer update` will let you know and you can run `skill-installer update --self` to upgrade the executable in place.
+- **From your terminal:** Run `sdlc update` (or choose **Check for skill & workflow updates** on the home screen). It compares your installed commit SHA against the latest commit on `main`, lists the exact commits and skills that changed, saves a rollback snapshot, and refreshes your installed track directly from `main`.
+- **Upgrading the CLI binary itself (major releases only):** GitHub Releases are only cut when the `sdlc` binary itself has major changes. When a new binary release is available, `sdlc update` will let you know and you can run `sdlc update --self` to upgrade the executable in place.
 
-### Restoring a Backup (`skill-installer restore`)
+### Restoring a Backup (`sdlc restore`)
 
-Every backup snapshot is stored under `~/.config/skill-installer/backups/<timestamp>-<seq>-<harness>-<scope>/` (or `%APPDATA%\skill-installer\backups\` on Windows) with a complete manifest of pre-existing and newly created files. Running `skill-installer restore` restores modified files and removes newly added ones in one step.
+Every backup snapshot is stored under `~/.config/sdlc/backups/<timestamp>-<seq>-<harness>-<scope>/` (or `%APPDATA%\sdlc\backups\` on Windows) with a complete manifest of pre-existing and newly created files. Running `sdlc restore` restores modified files and removes newly added ones in one step.
 
-### Uninstalling (`skill-installer uninstall`)
+### Uninstalling (`sdlc uninstall`)
 
-Each installation writes a receipt tracking only the files managed by `skill-installer`. Running `skill-installer uninstall` removes those managed files (or strips only the `<!-- BEGIN SKILL-INSTALLER WORKFLOW RULES -->` block if you merged into an existing `CLAUDE.md` / `GEMINI.md` / `AGENTS.md`), leaving your own custom skills and rules untouched.
+Each installation writes a receipt tracking only the files managed by `sdlc`. Running `sdlc uninstall` removes those managed files (or strips only the `<!-- BEGIN SDLC WORKFLOW RULES -->` block if you merged into an existing `CLAUDE.md` / `GEMINI.md` / `AGENTS.md`), leaving your own custom skills and rules untouched.
 
 ---
 
@@ -242,7 +242,7 @@ PYTHONDONTWRITEBYTECODE=1 pytest -p no:cacheprovider -q \
 
 ### Real Multi-Harness Docker & PTY E2E Suite (`make test-e2e`)
 
-To verify `skill-installer` against real installed CLI & desktop harnesses (`claude`, `Claude.app`, `Antigravity.app`, `Zed.app`, `opencode`), live `PreToolUse` circuit-breaker hook execution, and real pseudo-terminal (`PTY`) Bubble Tea keystroke journeys inside an isolated Linux container:
+To verify `sdlc` against real installed CLI & desktop harnesses (`claude`, `Claude.app`, `Antigravity.app`, `Zed.app`, `opencode`), live `PreToolUse` circuit-breaker hook execution, and real pseudo-terminal (`PTY`) Bubble Tea keystroke journeys inside an isolated Linux container:
 
 ```bash
 make test-e2e
