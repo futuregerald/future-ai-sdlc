@@ -15,6 +15,7 @@ import (
 	"github.com/futuregerald/future-ai-sdlc/internal/installer"
 	"github.com/futuregerald/future-ai-sdlc/internal/platform"
 	"github.com/futuregerald/future-ai-sdlc/internal/state"
+	"github.com/futuregerald/future-ai-sdlc/internal/syncbundle"
 	"github.com/futuregerald/future-ai-sdlc/internal/updater"
 )
 
@@ -30,6 +31,8 @@ const (
 	screenGuide
 	screenUpdate
 	screenRestore
+	screenExport
+	screenImport
 	screenUninstall
 )
 
@@ -43,6 +46,11 @@ type Config struct {
 	InitialTrack          string
 	InitialBackup         bool
 	StartInGuide          bool
+	StartInExport         bool
+	StartInImport         bool
+	InitialOutputPath     string
+	InitialBundlePath     string
+	ExportKDFParams       *syncbundle.KDFParams
 	ProjectDir            string
 	Version               string
 	UpdateRunner          updater.Runner
@@ -82,6 +90,8 @@ type Model struct {
 	editingProjectDir bool
 	projectDirInput   string
 	projectDirErr     string
+	exportState       *exportWizardState
+	importState       *importWizardState
 }
 
 var harnessOrder = []string{
@@ -137,13 +147,17 @@ func NewModel(cfg Config) Model {
 	}
 
 	startScreen := screenHome
-	if cfg.StartInGuide {
+	if cfg.StartInExport {
+		startScreen = screenExport
+	} else if cfg.StartInImport {
+		startScreen = screenImport
+	} else if cfg.StartInGuide {
 		startScreen = screenGuide
 	} else if cfg.InitialHarness != "" {
 		startScreen = screenTrack
 	}
 
-	return Model{
+	m := Model{
 		cfg:            cfg,
 		screen:         startScreen,
 		prevScreen:     screenHome,
@@ -154,6 +168,12 @@ func NewModel(cfg Config) Model {
 		skillExpanded:  make(map[string]bool),
 		customSelected: customSel,
 	}
+	if startScreen == screenExport {
+		m.initExportWizard()
+	} else if startScreen == screenImport {
+		m.initImportWizard()
+	}
+	return m
 }
 
 func (m Model) Init() tea.Cmd {
@@ -340,6 +360,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.screen == screenHarness && m.editingProjectDir {
 			return m.updateHarnessEditProjectDir(msg)
 		}
+		if m.screen == screenExport && m.exportEditingText() {
+			return m.updateExportTextKey(msg)
+		}
+		if m.screen == screenImport && m.importEditingText() {
+			return m.updateImportTextKey(msg)
+		}
 		key := msg.String()
 		if key == "ctrl+c" || key == "q" {
 			return m, tea.Quit
@@ -370,6 +396,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateUpdateScreen(key)
 		case screenRestore:
 			return m.updateRestoreScreen(key)
+		case screenExport:
+			return m.updateExportScreen(key)
+		case screenImport:
+			return m.updateImportScreen(key)
 		case screenUninstall:
 			return m.updateUninstallScreen(key)
 		}
@@ -384,7 +414,7 @@ func (m Model) updateHome(key string) (tea.Model, tea.Cmd) {
 			m.homeIdx--
 		}
 	case "down", "j":
-		if m.homeIdx < 4 {
+		if m.homeIdx < 6 {
 			m.homeIdx++
 		}
 	case "enter":
@@ -405,6 +435,12 @@ func (m Model) updateHome(key string) (tea.Model, tea.Cmd) {
 			m.loadSnapshots()
 			m.screen = screenRestore
 		case 4:
+			m.initExportWizard()
+			m.screen = screenExport
+		case 5:
+			m.initImportWizard()
+			m.screen = screenImport
+		case 6:
 			m.loadReceipts()
 			m.screen = screenUninstall
 		}
@@ -946,6 +982,10 @@ func (m Model) View() string {
 		body = m.viewUpdate()
 	case screenRestore:
 		body = m.viewRestore()
+	case screenExport:
+		body = m.viewExport()
+	case screenImport:
+		body = m.viewImport()
 	case screenUninstall:
 		body = m.viewUninstall()
 	}
@@ -977,6 +1017,10 @@ func (m Model) activeNavMode() string {
 		return "update"
 	case screenRestore:
 		return "restore"
+	case screenExport:
+		return "export"
+	case screenImport:
+		return "import"
 	case screenUninstall:
 		return "uninstall"
 	default:
@@ -987,7 +1031,7 @@ func (m Model) activeNavMode() string {
 func (m Model) renderTopNav() string {
 	left := StepEyebrowStyle.Render("sdlc v4.0 · SkillBot")
 	active := m.activeNavMode()
-	modes := []string{"install", "guide", "update", "restore", "uninstall"}
+	modes := []string{"install", "guide", "update", "restore", "export", "import", "uninstall"}
 	var rendered []string
 	for _, mode := range modes {
 		if mode == active {
@@ -996,11 +1040,17 @@ func (m Model) renderTopNav() string {
 			rendered = append(rendered, StepEyebrowStyle.Render(mode))
 		}
 	}
-	right := strings.Join(rendered, "   ")
 	totalW := CardWidth(m.width) + 2
+	sep := "  "
+	minGap := 3
+	if totalW < 86 {
+		sep = " "
+		minGap = 2
+	}
+	right := strings.Join(rendered, sep)
 	gap := totalW - lipgloss.Width(left) - lipgloss.Width(right)
-	if gap < 3 {
-		gap = 3
+	if gap < minGap {
+		gap = minGap
 	}
 	div := DividerStyle.Render(strings.Repeat("─", totalW))
 	return left + strings.Repeat(" ", gap) + right + "\n" + div + "\n\n"
@@ -1077,6 +1127,8 @@ func (m Model) viewHome() string {
 		{"See how this works & command guide", "Plain-English tour of /slash commands, skills, tracks, and starter prompts"},
 		{"Check for skill & workflow updates", "See what changed on main and update your installed track with automatic backup"},
 		{"Restore a safety backup", "Roll back to a timestamped snapshot if you want a do-over"},
+		{"Export encrypted setup bundle", "Package Antigravity, Claude, Prism, and custom flows into an encrypted .sdlc-sync file"},
+		{"Import encrypted setup bundle", "Restore or merge an encrypted .sdlc-sync setup bundle onto this machine"},
 		{"Uninstall", "Cleanly remove plugin files while keeping your custom skills untouched"},
 	}
 
