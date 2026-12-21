@@ -322,7 +322,7 @@ Run without flags in a terminal to launch the guided graphical TUI, or pass flag
 	initCmd.Flags().StringSliceVar(&initLangs, "lang", []string{"any"}, "Languages for the skill")
 	initCmd.Flags().StringVarP(&initDesc, "desc", "d", "", "Description of the skill")
 
-	rootCmd.AddCommand(versionCmd, listCmd, guideCmd, updateCmd, restoreCmd, uninstallCmd, initCmd)
+	rootCmd.AddCommand(versionCmd, listCmd, guideCmd, updateCmd, restoreCmd, newExportCommand(), newImportCommand(), uninstallCmd, initCmd)
 	return rootCmd
 }
 

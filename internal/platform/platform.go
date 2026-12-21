@@ -14,11 +14,12 @@ import (
 )
 
 type Env struct {
-	GOOS          string
-	GOARCH        string
-	HomeDir       string
-	AppData       string
-	XDGConfigHome string
+	GOOS                 string
+	GOARCH               string
+	HomeDir              string
+	AppData              string
+	XDGConfigHome        string
+	PrismDataDirOverride string
 }
 
 type HarnessPaths struct {
@@ -56,11 +57,12 @@ func EnvFromOS() Env {
 	}
 
 	return Env{
-		GOOS:          goos,
-		GOARCH:        goarch,
-		HomeDir:       home,
-		AppData:       appData,
-		XDGConfigHome: os.Getenv("XDG_CONFIG_HOME"),
+		GOOS:                 goos,
+		GOARCH:               goarch,
+		HomeDir:              home,
+		AppData:              appData,
+		XDGConfigHome:        os.Getenv("XDG_CONFIG_HOME"),
+		PrismDataDirOverride: os.Getenv("PRISM_DATA_DIR"),
 	}
 }
 
@@ -241,6 +243,34 @@ func (e Env) BackupsDir() string {
 		return ""
 	}
 	return joinForOS(e.GOOS, dir, "backups")
+}
+
+func (e Env) FlowsDir() string {
+	dir := e.AppStateDir()
+	if dir == "" {
+		return ""
+	}
+	return joinForOS(e.GOOS, dir, "flows")
+}
+
+func (e Env) PrismDataDir() string {
+	if e.PrismDataDirOverride != "" && isAbsForOS(e.PrismDataDirOverride) && !hasDotDotSegment(e.PrismDataDirOverride) {
+		joined := joinForOS(e.GOOS, e.PrismDataDirOverride)
+		cleanOS := e.GOOS
+		if e.GOOS == "windows" && runtime.GOOS != "windows" && !hasWindowsDriveOrBackslash([]string{e.PrismDataDirOverride}) {
+			cleanOS = runtime.GOOS
+		}
+		return cleanForOS(cleanOS, joined)
+	}
+	if !isAbsForOS(e.HomeDir) || hasDotDotSegment(e.HomeDir) {
+		return ""
+	}
+	joined := joinForOS(e.GOOS, e.HomeDir, ".prism-mcp")
+	cleanOS := e.GOOS
+	if e.GOOS == "windows" && runtime.GOOS != "windows" && !hasWindowsDriveOrBackslash([]string{e.HomeDir, ".prism-mcp"}) {
+		cleanOS = runtime.GOOS
+	}
+	return cleanForOS(cleanOS, joined)
 }
 
 func (e Env) ResolvePaths(harness, scope, projectDir string) (HarnessPaths, error) {

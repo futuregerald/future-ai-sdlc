@@ -222,6 +222,51 @@ Each installation writes a receipt tracking only the files managed by `sdlc`. Ru
 
 ---
 
+## Exporting & Importing Encrypted Setups (`sdlc export` / `sdlc import`)
+
+Move your local Antigravity (`~/.gemini`), Claude Code (`~/.claude` + `~/.claude.json`), Prism MCP (`~/.prism-mcp`), and custom YAML flows between machines in a single password-encrypted `.sdlc-sync` file (Argon2id + chunked streaming AES-256-GCM).
+
+### Interactive TUI
+
+Run `sdlc export` or `sdlc import` in a terminal (or pick **Export encrypted setup bundle** / **Import encrypted setup bundle** from the `sdlc` home screen) for a guided wizard with flow discovery, opt-in warnings (`auth` restored `0600`, `history`), Prism project multi-select, masked password prompts, and conflict selection.
+
+### Non-Interactive CLI
+
+```bash
+# Export portable defaults (prompted for password, or use SDLC_PASSWORD / --password-file)
+sdlc export my-setup.sdlc-sync --all --yes --password-file ~/.config/sdlc/sync.pass
+
+# Include sensitive opt-in auth credentials or history and select specific Prism projects
+sdlc export --flows antigravity,claude,prism --include-opt-in auth \
+  --prism-projects my-app,api --prism-mode portable --yes --password-file sync.pass
+
+# Export a WAL-consistent full Prism SQLite snapshot
+sdlc export full.sdlc-sync --prism-mode full --dry-run
+
+# Import with merge conflict handling (merges JSON mcpServers/top-level keys & Prism DB)
+SDLC_PASSWORD='your-strong-passphrase' sdlc import my-setup.sdlc-sync --all --conflict merge --yes
+
+# Roll back changes from an import using its printed safety backup snapshot ID
+sdlc restore <snapshot-id> --yes
+```
+
+For security, there is intentionally no cleartext `--password` CLI flag. Passwords are supplied via `--password-file` (recommended `chmod 0600`; POSIX warns if wider), the `SDLC_PASSWORD` environment variable, or an interactive masked prompt.
+
+### Prism MCP Modes
+
+- **`portable` (default):** Exports selected projects across Prism tables, FK-filtered links/access logs, `prism-config.db` settings, and `media/<project>`, then safely merge-imports into fresh or existing DBs (including libSQL `idx_ledger_embedding` indexes) without touching unrelated projects.
+- **`full`:** Uses SQLite's Online Backup API to capture a WAL-consistent single-file `data.db` snapshot plus `prism-config.db` and `media/`, excluding daemon sockets, locks, and logs.
+
+### Conflict Modes & Safety Backups
+
+`sdlc import` supports `--conflict overwrite` (default), `--conflict merge`, and `--conflict skip`. Before modifying existing target files (unless `--no-backup` is passed), `sdlc import` saves a timestamped safety snapshot restorable via `sdlc restore`. Both `sdlc export` and `--dry-run` leave legacy state directories untouched.
+
+### Custom YAML Flows
+
+Define additional portable flows in `~/.config/sdlc/flows/*.yaml` (or `%APPDATA%\sdlc\flows\*.yaml` on Windows). Custom flow files embedded inside a bundle are restored strictly as inert data; hooks never run automatically on import and require explicit `--allow-custom-hooks` approval for locally pre-installed flows.
+
+---
+
 ## Development & Verification Gates
 
 ### Fast Unit & Catalog Closure Tests

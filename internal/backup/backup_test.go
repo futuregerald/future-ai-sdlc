@@ -1,8 +1,11 @@
 package backup
 
 import (
+	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -122,5 +125,108 @@ func TestCreateListRestoreAndPrune(t *testing.T) {
 
 	if _, err := mgr.RestoreSnapshot("../evil", ""); err == nil {
 		t.Errorf("expected path traversal snapshot ID to be rejected")
+	}
+}
+
+func TestStreamingBackupPermsAndNonRegularSkip(t *testing.T) {
+	root := t.TempDir()
+	backupsDir := filepath.Join(root, "backups")
+	srcDir := filepath.Join(root, "src")
+	if err := os.MkdirAll(srcDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	largePayload := bytes.Repeat([]byte("0123456789abcdef"), 128*1024)
+	secretFile := filepath.Join(srcDir, "secret.db")
+	if err := os.WriteFile(secretFile, largePayload, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(secretFile, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	targets := []string{secretFile}
+	fifoPath := filepath.Join(srcDir, "pipe.fifo")
+	hasFIFO := false
+	if runtime.GOOS != "windows" {
+		if mkfifoBin, err := exec.LookPath("mkfifo"); err == nil {
+			if err := exec.Command(mkfifoBin, fifoPath).Run(); err == nil {
+				hasFIFO = true
+				targets = append(targets, fifoPath)
+			}
+		}
+	}
+
+	mgr := NewManager(backupsDir)
+	mf, err := mgr.CreateSnapshot("sync", "global", "export", targets, "")
+	if err != nil {
+		t.Fatalf("CreateSnapshot error: %v", err)
+	}
+	if len(mf.Entries) != 1 {
+		t.Fatalf("expected 1 regular file entry (FIFO skipped), got %d", len(mf.Entries))
+	}
+
+	blobPath := filepath.Join(backupsDir, mf.ID, "files", mf.Entries[0].BlobID)
+	blobInfo, err := os.Stat(blobPath)
+	if err != nil {
+		t.Fatalf("stat blob: %v", err)
+	}
+	if runtime.GOOS != "windows" && blobInfo.Mode().Perm() != 0600 {
+		t.Errorf("blob perms = %o, want 0600", blobInfo.Mode().Perm())
+	}
+
+	if err := os.WriteFile(secretFile, []byte("clobbered"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(secretFile, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := mgr.RestoreSnapshot(mf.ID, ""); err != nil {
+		t.Fatalf("RestoreSnapshot error: %v", err)
+	}
+	restored, err := os.ReadFile(secretFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(restored, largePayload) {
+		t.Errorf("restored payload mismatch: got %d bytes, want %d bytes", len(restored), len(largePayload))
+	}
+	if runtime.GOOS != "windows" {
+		st, err := os.Stat(secretFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Mode().Perm() != 0600 {
+			t.Errorf("restored secretFile perms = %o, want 0600", st.Mode().Perm())
+		}
+	}
+
+	if err := os.WriteFile(secretFile, []byte("clobbered2"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	ok, err := mgr.RestoreSingleFile(mf.ID, secretFile)
+	if err != nil || !ok {
+		t.Fatalf("RestoreSingleFile failed: ok=%v err=%v", ok, err)
+	}
+	restoredSingle, err := os.ReadFile(secretFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(restoredSingle, largePayload) {
+		t.Errorf("RestoreSingleFile payload mismatch")
+	}
+
+	if hasFIFO {
+		if _, err := os.Lstat(fifoPath); err != nil {
+			t.Errorf("expected FIFO to remain untouched after snapshot+restore: %v", err)
+		}
+		if err := copyFileStream(fifoPath, filepath.Join(root, "out"), 0600); err == nil {
+			t.Errorf("expected copyFileStream to reject non-regular FIFO")
+		}
 	}
 }
