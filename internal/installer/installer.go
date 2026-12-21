@@ -1193,6 +1193,10 @@ func (i *Installer) ExecutePlan(plan InstallPlan) (*InstallResult, error) {
 	}
 
 	var backupID string
+	if !execInst.options.DryRun {
+		_ = plan.Env.MigrateLegacyStateDir()
+		store = state.NewStore(plan.Env.StateFilePath())
+	}
 	if plan.Backup && !execInst.options.DryRun {
 		mgr := backup.NewManager(plan.Env.BackupsDir())
 		mf, bErr := mgr.CreateSnapshotWithRoot(plan.Harness, scope, paths.RootDir, trackID, candidateTargets, plan.Env.StateFilePath())

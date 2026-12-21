@@ -60,6 +60,17 @@ func ReceiptKey(harness, scope, rootDir string) string {
 }
 
 func (s *Store) Load() ([]Receipt, error) {
+	if s.FilePath == "" {
+		return nil, nil
+	}
+	if err := backup.RejectSymlinkInChain(s.FilePath); err != nil {
+		return nil, err
+	}
+	if info, err := os.Lstat(s.FilePath); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("refusing to read symlinked state file %s", s.FilePath)
+	} else if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
 	data, err := os.ReadFile(s.FilePath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -77,6 +88,14 @@ func (s *Store) Load() ([]Receipt, error) {
 func (s *Store) Save(receipts []Receipt) error {
 	if s.FilePath == "" {
 		return nil
+	}
+	if err := backup.RejectSymlinkInChain(s.FilePath); err != nil {
+		return err
+	}
+	if info, err := os.Lstat(s.FilePath); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("refusing to write symlinked state file %s", s.FilePath)
+	} else if err != nil && !os.IsNotExist(err) {
+		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(s.FilePath), 0700); err != nil {
 		return err
@@ -421,21 +440,90 @@ const (
 	LegacyManagedWorkflowEnd   = "<!-- END SKILL-INSTALLER WORKFLOW RULES -->"
 )
 
-func findManagedWorkflowSpan(s string) (int, int, bool) {
-	pairs := [][2]string{
-		{ManagedWorkflowBegin, ManagedWorkflowEnd},
-		{LegacyManagedWorkflowBegin, LegacyManagedWorkflowEnd},
+type lineSpan struct {
+	start   int
+	end     int
+	trimmed string
+}
+
+func fencePrefix(trimmed string) (byte, int) {
+	if len(trimmed) < 3 {
+		return 0, 0
 	}
-	for _, pair := range pairs {
-		bIdx := strings.Index(s, pair[0])
-		if bIdx < 0 {
+	ch := trimmed[0]
+	if ch != '`' && ch != '~' {
+		return 0, 0
+	}
+	n := 0
+	for n < len(trimmed) && trimmed[n] == ch {
+		n++
+	}
+	if n < 3 {
+		return 0, 0
+	}
+	return ch, n
+}
+
+func updateFenceState(trimmed string, fenceChar byte, fenceLen int) (byte, int, bool) {
+	ch, n := fencePrefix(trimmed)
+	if fenceChar == 0 {
+		if ch != 0 && (ch == '~' || !strings.Contains(trimmed[n:], "`")) {
+			return ch, n, true
+		}
+		return 0, 0, false
+	}
+	if ch == fenceChar && n >= fenceLen && strings.TrimSpace(trimmed[n:]) == "" {
+		return 0, 0, true
+	}
+	return fenceChar, fenceLen, true
+}
+
+func matchingEndMarker(begin string) (string, bool) {
+	switch begin {
+	case ManagedWorkflowBegin:
+		return ManagedWorkflowEnd, true
+	case LegacyManagedWorkflowBegin:
+		return LegacyManagedWorkflowEnd, true
+	default:
+		return "", false
+	}
+}
+
+func findManagedWorkflowSpan(s string) (int, int, bool) {
+	var lines []lineSpan
+	var fenceChar byte
+	fenceLen := 0
+	offset := 0
+	for offset < len(s) {
+		nl := strings.IndexByte(s[offset:], '\n')
+		lineEnd := len(s)
+		nextOffset := len(s)
+		if nl >= 0 {
+			lineEnd = offset + nl
+			nextOffset = lineEnd + 1
+		}
+		trimmed := strings.TrimSpace(s[offset:lineEnd])
+		var skip bool
+		fenceChar, fenceLen, skip = updateFenceState(trimmed, fenceChar, fenceLen)
+		if !skip {
+			lines = append(lines, lineSpan{
+				start:   offset,
+				end:     lineEnd,
+				trimmed: trimmed,
+			})
+		}
+		offset = nextOffset
+	}
+	for i := 0; i < len(lines); i++ {
+		endMarker, ok := matchingEndMarker(lines[i].trimmed)
+		if !ok {
 			continue
 		}
-		relEnd := strings.Index(s[bIdx+len(pair[0]):], pair[1])
-		if relEnd < 0 {
-			continue
+		for j := i + 1; j < len(lines); j++ {
+			if lines[j].trimmed == endMarker {
+				return lines[i].start, lines[j].end, true
+			}
 		}
-		return bIdx, bIdx + len(pair[0]) + relEnd + len(pair[1]), true
 	}
 	return 0, 0, false
 }
@@ -452,7 +540,8 @@ func MergeConfigContent(existing, incoming []byte) []byte {
 
 	if bIdx, eIdx, ok := findManagedWorkflowSpan(s); ok {
 		prefix := strings.TrimRight(s[:bIdx], " \t\n")
-		suffix := strings.TrimLeft(s[eIdx:], " \t\n")
+		suffixBytes, _ := StripManagedWorkflowSection([]byte(s[eIdx:]))
+		suffix := strings.TrimLeft(string(suffixBytes), " \t\n")
 		var out strings.Builder
 		if prefix != "" {
 			out.WriteString(prefix)
@@ -476,24 +565,32 @@ func MergeConfigContent(existing, incoming []byte) []byte {
 
 func StripManagedWorkflowSection(content []byte) ([]byte, bool) {
 	s := strings.ReplaceAll(string(content), "\r\n", "\n")
-	bIdx, eIdx, ok := findManagedWorkflowSpan(s)
-	if !ok {
+	removed := false
+	for {
+		bIdx, eIdx, ok := findManagedWorkflowSpan(s)
+		if !ok {
+			break
+		}
+		removed = true
+		prefix := strings.TrimRight(s[:bIdx], " \t\n")
+		suffix := strings.TrimLeft(s[eIdx:], " \t\n")
+		if prefix != "" && suffix != "" {
+			s = prefix + "\n\n" + strings.TrimRight(suffix, "\n")
+		} else if prefix != "" {
+			s = prefix
+		} else if suffix != "" {
+			s = strings.TrimRight(suffix, "\n")
+		} else {
+			s = ""
+		}
+	}
+	if !removed {
 		return content, false
 	}
-	prefix := strings.TrimRight(s[:bIdx], " \t\n")
-	suffix := strings.TrimLeft(s[eIdx:], " \t\n")
-	var combined string
-	if prefix != "" && suffix != "" {
-		combined = prefix + "\n\n" + strings.TrimRight(suffix, "\n")
-	} else if prefix != "" {
-		combined = prefix
-	} else if suffix != "" {
-		combined = strings.TrimRight(suffix, "\n")
-	}
-	if strings.TrimSpace(combined) == "" {
+	if strings.TrimSpace(s) == "" {
 		return nil, true
 	}
-	return []byte(combined + "\n"), true
+	return []byte(s + "\n"), true
 }
 
 func Uninstall(env platform.Env, _ *catalog.Catalog, receipt Receipt, backupMgr *backup.Manager, restoreConfig bool) (*UninstallResult, error) {

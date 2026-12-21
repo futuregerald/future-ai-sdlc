@@ -174,7 +174,6 @@ func main() {
 	if exe, err := os.Executable(); err == nil {
 		platform.SweepStaleExecutable(exe)
 	}
-	_ = platform.EnvFromOS().MigrateLegacyStateDir()
 
 	rootCmd := buildRootCommand()
 	if err := rootCmd.Execute(); err != nil {
@@ -1643,6 +1642,9 @@ func runRestore(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	_ = env.MigrateLegacyStateDir()
+	mgr = backup.NewManager(env.BackupsDir())
+
 	if restoreFile != "" {
 		restored, err := mgr.RestoreSingleFile(chosenID, restoreFile)
 		if err != nil {
@@ -1687,6 +1689,7 @@ func runUninstall(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	_ = env.MigrateLegacyStateDir()
 	res, err := state.Uninstall(env, cat, *rec, backup.NewManager(env.BackupsDir()), restoreConfig)
 	if err != nil {
 		return err

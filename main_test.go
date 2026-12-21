@@ -461,3 +461,66 @@ func TestBuildRootCommandDoesNotClobberTrackName(t *testing.T) {
 		t.Fatalf("expected buildRootCommand() to leave trackName empty until flags are parsed, got %q", trackName)
 	}
 }
+
+func TestLegacyStateDirMigrationDeferredOnDryRunAndReadOnly(t *testing.T) {
+	resetGlobals()
+	t.Cleanup(resetGlobals)
+
+	tmpHome := t.TempDir()
+	xdg := filepath.Join(tmpHome, ".xdg")
+	t.Setenv("HOME", tmpHome)
+	t.Setenv("USERPROFILE", tmpHome)
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	t.Setenv("APPDATA", xdg)
+
+	legacyDir := filepath.Join(xdg, "skill-installer")
+	canonicalDir := filepath.Join(xdg, "sdlc")
+	if err := os.MkdirAll(legacyDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(legacyDir, "state.json"), []byte(`{"receipts":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	targetType = "claude"
+	trackName = "basics"
+	if err := runList(nil, nil); err != nil {
+		t.Fatalf("runList failed: %v", err)
+	}
+	nonInteract = true
+	if err := runGuide(nil, nil); err != nil {
+		t.Fatalf("runGuide failed: %v", err)
+	}
+
+	projDir := t.TempDir()
+	resetGlobals()
+	targetType = "claude"
+	trackName = "basics"
+	projectDirFlag = projDir
+	dryRun = true
+	nonInteract = true
+	if err := runInstall(nil, nil); err != nil {
+		t.Fatalf("dry-run runInstall failed: %v", err)
+	}
+	if _, err := os.Lstat(legacyDir); err != nil {
+		t.Fatalf("expected legacy dir untouched after read-only and dry-run commands: %v", err)
+	}
+	if _, err := os.Lstat(canonicalDir); !os.IsNotExist(err) {
+		t.Fatalf("expected canonical dir absent after read-only and dry-run commands, err=%v", err)
+	}
+
+	resetGlobals()
+	targetType = "claude"
+	trackName = "basics"
+	projectDirFlag = projDir
+	nonInteract = true
+	if err := runInstall(nil, nil); err != nil {
+		t.Fatalf("real runInstall failed: %v", err)
+	}
+	if _, err := os.Lstat(legacyDir); !os.IsNotExist(err) {
+		t.Fatalf("expected legacy dir migrated away after real install, err=%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(canonicalDir, "state.json")); err != nil {
+		t.Fatalf("expected canonical state.json after real install: %v", err)
+	}
+}

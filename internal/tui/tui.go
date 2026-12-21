@@ -824,6 +824,7 @@ func (m Model) updateRestoreScreen(key string) (tea.Model, tea.Cmd) {
 		case "enter", "y", "Y":
 			m.confirmRestore = false
 			if m.restoreIdx >= 0 && m.restoreIdx < len(m.snapshots) {
+				_ = m.cfg.Env.MigrateLegacyStateDir()
 				mgr := backup.NewManager(m.cfg.Env.BackupsDir())
 				snap := m.snapshots[m.restoreIdx]
 				res, err := mgr.RestoreSnapshot(snap.ID, m.cfg.Env.StateFilePath())
@@ -883,6 +884,7 @@ func (m Model) updateUninstallScreen(key string) (tea.Model, tea.Cmd) {
 			m.confirmUninstall = false
 			if m.uninstallIdx >= 0 && m.uninstallIdx < len(m.receipts) {
 				rec := m.receipts[m.uninstallIdx]
+				_ = m.cfg.Env.MigrateLegacyStateDir()
 				res, err := state.Uninstall(m.cfg.Env, m.cfg.Catalog, rec, backup.NewManager(m.cfg.Env.BackupsDir()), true)
 				if err != nil {
 					m.errMsg = err.Error()

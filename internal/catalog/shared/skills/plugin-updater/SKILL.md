@@ -36,7 +36,7 @@ Keep installed skills, slash commands, subagents, and harness configuration up t
    ```bash
    sdlc update --check --json
    ```
-   *(If `sdlc` is older than v4.0 and lacks `update --check --json`, inspect `~/.config/sdlc/state.json` or `%APPDATA%\sdlc\state.json` and run `gh api repos/futuregerald/future-ai-sdlc/commits/main` directly.)*
+   *(If `sdlc` is not installed or is a legacy `skill-installer` installation lacking `update --check --json`, inspect `~/.config/sdlc/state.json` (`%APPDATA%\sdlc\state.json` on Windows) first, falling back to `~/.config/skill-installer/state.json` (`%APPDATA%\skill-installer\state.json`), and run `gh api repos/futuregerald/future-ai-sdlc/commits/main` directly.)*
 
 2. **Summarize what changed in plain English:**
    - If already at the latest `main` commit and latest binary version, report that everything is up to date and stop.
@@ -70,7 +70,7 @@ Keep installed skills, slash commands, subagents, and harness configuration up t
 ## Path B: GitHub MCP Direct Sync (No `gh` CLI Required)
 
 1. **Read current installation state:**
-   - Check `~/.config/sdlc/state.json` (macOS/Linux, or `$XDG_CONFIG_HOME/sdlc/state.json`) or `%APPDATA%\sdlc\state.json` (Windows).
+   - Check `~/.config/sdlc/state.json` (macOS/Linux, or `$XDG_CONFIG_HOME/sdlc/state.json`) or `%APPDATA%\sdlc\state.json` (Windows) first, falling back to the legacy `~/.config/skill-installer/state.json` (or `$XDG_CONFIG_HOME/skill-installer/state.json`) / `%APPDATA%\skill-installer\state.json` path if the `sdlc` state file does not exist.
    - Identify the active harness (`claude`, `antigravity`, `zed`, or `opencode`), scope (`global` or `project`), installed `track`, `skills` list, and `commit_sha`.
    - If `state.json` does not exist yet (e.g. a legacy v3.x install), inspect the active harness skill directory (`.claude/skills`, `~/.claude/skills`, `.agents/skills`, `~/.gemini/config/skills`, or `.opencode/skills`) to list currently installed skill folder names.
 
