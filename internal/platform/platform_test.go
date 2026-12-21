@@ -707,3 +707,36 @@ func TestFlowsDirAndPrismDataDir(t *testing.T) {
 		t.Errorf("EnvFromOS PrismDataDir = %q, want %q", got, filepath.Join(tmp, "env-prism"))
 	}
 }
+
+func TestHistoryDirCrossOS(t *testing.T) {
+	tmp := t.TempDir()
+
+	macEnv := Env{GOOS: "darwin", HomeDir: filepath.Join(tmp, "mac-home")}
+	wantMac := filepath.Join(tmp, "mac-home", ".config", "sdlc", "history")
+	if got := macEnv.HistoryDir(); got != wantMac {
+		t.Errorf("darwin HistoryDir = %q, want %q", got, wantMac)
+	}
+
+	linuxXDG := Env{GOOS: "linux", HomeDir: filepath.Join(tmp, "lin-home"), XDGConfigHome: filepath.Join(tmp, "lin-xdg")}
+	wantLinux := filepath.Join(tmp, "lin-xdg", "sdlc", "history")
+	if got := linuxXDG.HistoryDir(); got != wantLinux {
+		t.Errorf("linux XDG HistoryDir = %q, want %q", got, wantLinux)
+	}
+
+	emptyEnv := Env{GOOS: "darwin", HomeDir: ""}
+	if got := emptyEnv.HistoryDir(); got != "" {
+		t.Errorf("empty HomeDir HistoryDir = %q, want empty", got)
+	}
+
+	winEnv := Env{GOOS: "windows", HomeDir: `C:\Users\alice`, AppData: `C:\Users\alice\AppData\Roaming`}
+	if runtime.GOOS != "windows" {
+		wantWin := `C:\Users\alice\AppData\Roaming\sdlc\history`
+		if got := winEnv.HistoryDir(); got != wantWin {
+			t.Errorf("windows HistoryDir = %q, want %q", got, wantWin)
+		}
+		winFallback := Env{GOOS: "windows", HomeDir: `C:\Users\alice`}
+		if got := winFallback.HistoryDir(); got != wantWin {
+			t.Errorf("windows fallback HistoryDir = %q, want %q", got, wantWin)
+		}
+	}
+}

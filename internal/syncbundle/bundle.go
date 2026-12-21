@@ -31,15 +31,31 @@ const (
 )
 
 type Manifest struct {
-	Version     int            `json:"version"`
-	CreatedAt   string         `json:"created_at"`
-	SourceOS    string         `json:"source_os"`
-	SourceArch  string         `json:"source_arch"`
-	SDLCVersion string         `json:"sdlc_version"`
-	Flows       []ManifestFlow `json:"flows"`
-	Files       []ManifestFile `json:"files"`
-	Prism       *PrismManifest `json:"prism,omitempty"`
-	CustomFlows []string       `json:"custom_flows,omitempty"`
+	Version         int                      `json:"version"`
+	CreatedAt       string                   `json:"created_at"`
+	SourceOS        string                   `json:"source_os"`
+	SourceArch      string                   `json:"source_arch"`
+	SDLCVersion     string                   `json:"sdlc_version"`
+	Flows           []ManifestFlow           `json:"flows"`
+	Files           []ManifestFile           `json:"files"`
+	Prism           *PrismManifest           `json:"prism,omitempty"`
+	PortableHistory *PortableHistoryManifest `json:"portable_history,omitempty"`
+	CustomFlows     []string                 `json:"custom_flows,omitempty"`
+}
+
+type PortableHistoryManifest struct {
+	Harnesses       []string                     `json:"harnesses,omitempty"`
+	Projects        []PortableHistoryProjectInfo `json:"projects,omitempty"`
+	TranscriptCount int                          `json:"transcript_count"`
+	TotalBytes      int64                        `json:"total_bytes"`
+	TruncatedCount  int                          `json:"truncated_count,omitempty"`
+}
+
+type PortableHistoryProjectInfo struct {
+	Name            string `json:"name"`
+	Harness         string `json:"harness,omitempty"`
+	TranscriptCount int    `json:"transcript_count"`
+	EstimatedBytes  int64  `json:"estimated_bytes,omitempty"`
 }
 
 type ManifestFlow struct {

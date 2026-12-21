@@ -26,6 +26,7 @@ const (
 	impKindFlow importChecklistKind = iota
 	impKindOptIn
 	impKindPrismProject
+	impKindHistoryProject
 )
 
 type importChecklistItem struct {
@@ -38,31 +39,33 @@ type importChecklistItem struct {
 }
 
 type importWizardState struct {
-	step            importStep
-	bundlePath      string
-	password        string
-	fieldIdx        int
-	preview         *syncbundle.ImportPreview
-	scopeIdx        int
-	subsetMode      bool
-	selectedFlows   map[string]bool
-	selectedOptIns  map[string]bool
-	selectedPrism   map[string]bool
-	checklistCursor int
-	conflictIdx     int
-	createBackup    bool
-	errMsg          string
-	result          *syncbundle.ImportResult
+	step                    importStep
+	bundlePath              string
+	password                string
+	fieldIdx                int
+	preview                 *syncbundle.ImportPreview
+	scopeIdx                int
+	subsetMode              bool
+	selectedFlows           map[string]bool
+	selectedOptIns          map[string]bool
+	selectedPrism           map[string]bool
+	selectedHistoryProjects map[string]bool
+	checklistCursor         int
+	conflictIdx             int
+	createBackup            bool
+	errMsg                  string
+	result                  *syncbundle.ImportResult
 }
 
 func (m *Model) initImportWizard() {
 	st := &importWizardState{
-		step:           impBundleAndPassword,
-		bundlePath:     strings.TrimSpace(m.cfg.InitialBundlePath),
-		selectedFlows:  make(map[string]bool),
-		selectedOptIns: make(map[string]bool),
-		selectedPrism:  make(map[string]bool),
-		createBackup:   true,
+		step:                    impBundleAndPassword,
+		bundlePath:              strings.TrimSpace(m.cfg.InitialBundlePath),
+		selectedFlows:           make(map[string]bool),
+		selectedOptIns:          make(map[string]bool),
+		selectedPrism:           make(map[string]bool),
+		selectedHistoryProjects: make(map[string]bool),
+		createBackup:            true,
 	}
 	if st.bundlePath != "" {
 		st.fieldIdx = 1
@@ -98,6 +101,9 @@ func (st *importWizardState) checklistItems() []importChecklistItem {
 			if strings.EqualFold(grp, "auth") {
 				badge = "[OPT-IN · sensitive]"
 				sensitive = true
+			} else if strings.EqualFold(grp, syncbundle.OptInPortableHistory) {
+				badge = "[OPT-IN · portable]"
+				sensitive = true
 			}
 			items = append(items, importChecklistItem{
 				kind:      impKindOptIn,
@@ -116,6 +122,16 @@ func (st *importWizardState) checklistItems() []importChecklistItem {
 				key:    p.Name,
 				label:  "Prism project: " + p.Name,
 				detail: fmt.Sprintf("%d ledger · %d handoffs · %d media", p.LedgerCount, p.HandoffCount, p.MediaFiles),
+			})
+		}
+	}
+	if st.preview.PortableHistory != nil && len(st.preview.PortableHistory.Projects) > 0 {
+		for _, p := range st.preview.PortableHistory.Projects {
+			items = append(items, importChecklistItem{
+				kind:   impKindHistoryProject,
+				key:    p.Name,
+				label:  "History project: " + p.Name,
+				detail: fmt.Sprintf("%d transcript(s) · %s", p.TranscriptCount, formatBytes(p.EstimatedBytes)),
 			})
 		}
 	}
@@ -218,6 +234,7 @@ func (m Model) submitImportPreview() (tea.Model, tea.Cmd) {
 	st.selectedFlows = make(map[string]bool)
 	st.selectedOptIns = make(map[string]bool)
 	st.selectedPrism = make(map[string]bool)
+	st.selectedHistoryProjects = make(map[string]bool)
 	for _, f := range prev.Flows {
 		st.selectedFlows[f.ID] = true
 		for _, grp := range f.OptInGroups {
@@ -227,6 +244,11 @@ func (m Model) submitImportPreview() (tea.Model, tea.Cmd) {
 	if prev.Prism != nil {
 		for _, p := range prev.Prism.Projects {
 			st.selectedPrism[p.Name] = true
+		}
+	}
+	if prev.PortableHistory != nil {
+		for _, p := range prev.PortableHistory.Projects {
+			st.selectedHistoryProjects[p.Name] = true
 		}
 	}
 	st.scopeIdx = 0
@@ -291,6 +313,8 @@ func (m Model) updateImportScreen(key string) (tea.Model, tea.Cmd) {
 					st.selectedOptIns[it.key] = !st.selectedOptIns[it.key]
 				case impKindPrismProject:
 					st.selectedPrism[it.key] = !st.selectedPrism[it.key]
+				case impKindHistoryProject:
+					st.selectedHistoryProjects[it.key] = !st.selectedHistoryProjects[it.key]
 				}
 				st.errMsg = ""
 			}
@@ -343,6 +367,7 @@ func (m Model) submitImport() (tea.Model, tea.Cmd) {
 	var flows []string
 	var optIns []string
 	var prismProjects []string
+	var historyProjects []string
 
 	if st.subsetMode {
 		for id, on := range st.selectedFlows {
@@ -375,6 +400,31 @@ func (m Model) submitImport() (tea.Model, tea.Cmd) {
 				}
 			}
 		}
+		if st.preview != nil && st.preview.PortableHistory != nil && len(st.preview.PortableHistory.Projects) > 0 {
+			hasPortable := false
+			for _, k := range optIns {
+				if strings.HasSuffix(k, ":"+syncbundle.OptInPortableHistory) {
+					hasPortable = true
+					break
+				}
+			}
+			if hasPortable {
+				for _, p := range st.preview.PortableHistory.Projects {
+					if st.selectedHistoryProjects[p.Name] {
+						historyProjects = append(historyProjects, p.Name)
+					}
+				}
+				if len(historyProjects) == 0 {
+					var filteredOptIns []string
+					for _, k := range optIns {
+						if !strings.HasSuffix(k, ":"+syncbundle.OptInPortableHistory) {
+							filteredOptIns = append(filteredOptIns, k)
+						}
+					}
+					optIns = filteredOptIns
+				}
+			}
+		}
 	} else {
 		optIns = []string{"all"}
 	}
@@ -383,13 +433,14 @@ func (m Model) submitImport() (tea.Model, tea.Cmd) {
 	defer clear(pwBytes)
 
 	res, err := syncbundle.Import(context.Background(), m.cfg.Env, syncbundle.ImportOptions{
-		BundlePath:    st.bundlePath,
-		Password:      pwBytes,
-		Flows:         flows,
-		IncludeOptIn:  optIns,
-		PrismProjects: prismProjects,
-		ConflictMode:  mode,
-		NoBackup:      !st.createBackup,
+		BundlePath:      st.bundlePath,
+		Password:        pwBytes,
+		Flows:           flows,
+		IncludeOptIn:    optIns,
+		PrismProjects:   prismProjects,
+		HistoryProjects: historyProjects,
+		ConflictMode:    mode,
+		NoBackup:        !st.createBackup,
 	})
 	if err != nil {
 		st.errMsg = err.Error()
@@ -464,6 +515,13 @@ func (m Model) viewImportPreview(st *importWizardState) string {
 			}
 			lines = append(lines, fmt.Sprintf("  • Prism mode: %s (%s)", p.Prism.Mode, strings.Join(names, ", ")))
 		}
+		if p.PortableHistory != nil && p.PortableHistory.TranscriptCount > 0 {
+			names := make([]string, 0, len(p.PortableHistory.Projects))
+			for _, hp := range p.PortableHistory.Projects {
+				names = append(names, hp.Name)
+			}
+			lines = append(lines, fmt.Sprintf("  • Portable history: %d transcript(s) (%s)", p.PortableHistory.TranscriptCount, strings.Join(names, ", ")))
+		}
 		b.WriteString(m.cardStyle(false).Render(StepEyebrowStyle.Render("BUNDLE CONTENTS")+"\n"+strings.Join(lines, "\n")) + "\n")
 	}
 
@@ -509,6 +567,8 @@ func (m Model) viewImportSubset(st *importWizardState) string {
 				checked = st.selectedOptIns[it.key]
 			case impKindPrismProject:
 				checked = st.selectedPrism[it.key]
+			case impKindHistoryProject:
+				checked = st.selectedHistoryProjects[it.key]
 			}
 			box := "[ ]"
 			if checked {
@@ -585,6 +645,10 @@ func (m Model) viewImportDone(st *importWizardState) string {
 			} else {
 				lines = append(lines, fmt.Sprintf("Prism (%s): imported", res.PrismMode))
 			}
+		}
+		if res.PortableHistoryFiles > 0 {
+			lines = append(lines, fmt.Sprintf("Portable history: %d transcript(s) across %d project(s) -> %s",
+				res.PortableHistoryFiles, len(res.PortableHistoryProjects), m.cfg.Env.HistoryDir()))
 		}
 		if len(res.CustomFlows) > 0 {
 			lines = append(lines, "Custom flows: "+strings.Join(res.CustomFlows, ", "))

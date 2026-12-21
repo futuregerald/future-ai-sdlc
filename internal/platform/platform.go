@@ -253,6 +253,14 @@ func (e Env) FlowsDir() string {
 	return joinForOS(e.GOOS, dir, "flows")
 }
 
+func (e Env) HistoryDir() string {
+	dir := e.AppStateDir()
+	if dir == "" {
+		return ""
+	}
+	return joinForOS(e.GOOS, dir, "history")
+}
+
 func (e Env) PrismDataDir() string {
 	if e.PrismDataDirOverride != "" && isAbsForOS(e.PrismDataDirOverride) && !hasDotDotSegment(e.PrismDataDirOverride) {
 		joined := joinForOS(e.GOOS, e.PrismDataDirOverride)

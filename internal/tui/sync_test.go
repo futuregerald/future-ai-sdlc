@@ -405,3 +405,157 @@ func TestImportWizardWrongPasswordPreviewSubsetConflictAndGuard(t *testing.T) {
 		t.Fatalf("expected 1 Prism project imported (proj-alpha), got %+v", m.importState.result)
 	}
 }
+
+func TestExportImportWizardPortableHistoryFlow(t *testing.T) {
+	cat, err := catalog.Load(catalog.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srcEnv := makeTestEnv(t)
+	claudeProj := filepath.Join(srcEnv.HomeDir, ".claude", "projects", "-Users-dev-tui")
+	if err := os.MkdirAll(claudeProj, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(claudeProj, "s1.jsonl"), []byte(`{"type":"user","sessionId":"s1","cwd":"/work/proj-one","timestamp":"2026-04-08T10:00:00Z","message":{"role":"user","content":"Hello one"}}`+"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(claudeProj, "s2.jsonl"), []byte(`{"type":"user","sessionId":"s2","cwd":"/work/proj-two","timestamp":"2026-04-08T11:00:00Z","message":{"role":"user","content":"Hello two"}}`+"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	outDefault := filepath.Join(t.TempDir(), "tui-default.sdlc-sync")
+	md := NewModel(Config{
+		Env:               srcEnv,
+		Catalog:           cat,
+		StartInExport:     true,
+		InitialOutputPath: outDefault,
+		ExportKDFParams:   testFastKDF(),
+		Version:           "4.0.0",
+	})
+	md, _ = sendKeyType(md, tea.KeyEnter)
+	if md.exportState.step != expOutputAndPassword {
+		t.Fatalf("expected Everything scope to go straight to expOutputAndPassword, got %v", md.exportState.step)
+	}
+	md, _ = sendKeyType(md, tea.KeyEnter)
+	md, _ = sendKeyRunes(md, "pw-def")
+	md, _ = sendKeyType(md, tea.KeyEnter)
+	md, _ = sendKeyRunes(md, "pw-def")
+	md, _ = sendKeyType(md, tea.KeyEnter)
+	if md.exportState.step != expDone {
+		t.Fatalf("expected expDone for Everything export, got %v err=%q", md.exportState.step, md.exportState.errMsg)
+	}
+	if md.exportState.result.PortableHistory != nil {
+		t.Fatalf("Everything export must not enable portable-history or pass pre-populated HistoryProjects")
+	}
+	if len(md.exportState.result.Warnings) > 0 {
+		t.Fatalf("Everything export must not emit history-projects warning when unchecked, got %v", md.exportState.result.Warnings)
+	}
+
+	outPH := filepath.Join(t.TempDir(), "tui-ph.sdlc-sync")
+	m := NewModel(Config{
+		Env:               srcEnv,
+		Catalog:           cat,
+		StartInExport:     true,
+		InitialOutputPath: outPH,
+		ExportKDFParams:   testFastKDF(),
+		Version:           "4.0.0",
+	})
+	m, _ = sendKeyType(m, tea.KeyDown)
+	m, _ = sendKeyType(m, tea.KeyEnter)
+	if m.exportState.step != expSubsetChecklist {
+		t.Fatalf("expected expSubsetChecklist, got %v", m.exportState.step)
+	}
+	subView := m.View()
+	if !strings.Contains(subView, "[OPT-IN · portable]") {
+		t.Fatalf("expected [OPT-IN · portable] badge in subset checklist:\n%s", subView)
+	}
+	items := m.exportState.checklistItems()
+	for i, it := range items {
+		if it.isOptIn && strings.HasSuffix(it.key, ":"+syncbundle.OptInPortableHistory) {
+			m.exportState.checklistCursor = i
+			m, _ = sendKeyType(m, tea.KeySpace)
+			break
+		}
+	}
+	m, _ = sendKeyType(m, tea.KeyEnter)
+	if m.exportState.step != expHistoryProjects {
+		t.Fatalf("expected expHistoryProjects step when portable-history checked, got %v", m.exportState.step)
+	}
+
+	m, _ = sendKeyType(m, tea.KeySpace)
+	m, _ = sendKeyType(m, tea.KeyDown)
+	m, _ = sendKeyType(m, tea.KeySpace)
+	m, _ = sendKeyType(m, tea.KeyEnter)
+	if m.exportState.step != expHistoryProjects || m.exportState.errMsg == "" {
+		t.Fatalf("expected Enter blocked when 0 history projects checked, step=%v err=%q", m.exportState.step, m.exportState.errMsg)
+	}
+
+	m, _ = sendKeyType(m, tea.KeySpace)
+	m, _ = sendKeyType(m, tea.KeyEnter)
+	if m.exportState.step != expOutputAndPassword {
+		t.Fatalf("expected expOutputAndPassword after selecting 1 history project, got %v", m.exportState.step)
+	}
+
+	m, _ = sendKeyType(m, tea.KeyEsc)
+	if m.exportState.step != expHistoryProjects {
+		t.Fatalf("expected Esc from expOutputAndPassword to return to expHistoryProjects, got %v", m.exportState.step)
+	}
+	m, _ = sendKeyType(m, tea.KeyEnter)
+	m, _ = sendKeyType(m, tea.KeyEnter)
+	m, _ = sendKeyRunes(m, "tui-ph-pass")
+	m, _ = sendKeyType(m, tea.KeyEnter)
+	m, _ = sendKeyRunes(m, "tui-ph-pass")
+	m, _ = sendKeyType(m, tea.KeyEnter)
+	if m.exportState.step != expDone {
+		t.Fatalf("expected expDone after portable-history export, got %v err=%q", m.exportState.step, m.exportState.errMsg)
+	}
+	if m.exportState.result.PortableHistory == nil || m.exportState.result.PortableHistory.TranscriptCount != 1 {
+		t.Fatalf("expected 1 exported transcript (proj-two), got %+v", m.exportState.result.PortableHistory)
+	}
+	if !strings.Contains(m.View(), "Portable history:") {
+		t.Fatalf("expected Portable history summary in export done view:\n%s", m.View())
+	}
+
+	dstEnv := makeTestEnv(t)
+	mi := NewModel(Config{
+		Env:               dstEnv,
+		Catalog:           cat,
+		StartInImport:     true,
+		InitialBundlePath: outPH,
+		Version:           "4.0.0",
+	})
+	mi, _ = sendKeyRunes(mi, "tui-ph-pass")
+	mi, _ = sendKeyType(mi, tea.KeyEnter)
+	if mi.importState.step != impPreview {
+		t.Fatalf("expected impPreview, got %v err=%q", mi.importState.step, mi.importState.errMsg)
+	}
+	if !strings.Contains(mi.View(), "Portable history:") {
+		t.Fatalf("expected Portable history in import preview:\n%s", mi.View())
+	}
+	mi, _ = sendKeyType(mi, tea.KeyDown)
+	mi, _ = sendKeyType(mi, tea.KeyEnter)
+	if mi.importState.step != impSubsetChecklist {
+		t.Fatalf("expected impSubsetChecklist, got %v", mi.importState.step)
+	}
+	impSubView := mi.View()
+	if !strings.Contains(impSubView, "[OPT-IN · portable]") || !strings.Contains(impSubView, "History project: proj-two") {
+		t.Fatalf("expected portable badge and history project in import subset view:\n%s", impSubView)
+	}
+
+	impItems := mi.importState.checklistItems()
+	for i, it := range impItems {
+		if it.kind == impKindHistoryProject && it.key == "proj-two" {
+			mi.importState.checklistCursor = i
+			mi, _ = sendKeyType(mi, tea.KeySpace)
+			break
+		}
+	}
+	mi, _ = sendKeyType(mi, tea.KeyEnter)
+	mi, _ = sendKeyType(mi, tea.KeyEnter)
+	if mi.importState.step != impDone {
+		t.Fatalf("expected impDone when 0 history projects selected (dropping portable-history), got %v err=%q", mi.importState.step, mi.importState.errMsg)
+	}
+	if mi.importState.result.PortableHistoryFiles != 0 {
+		t.Fatalf("expected 0 portable history files imported when 0 history projects selected, got %d", mi.importState.result.PortableHistoryFiles)
+	}
+}
