@@ -1029,7 +1029,7 @@ func (m Model) activeNavMode() string {
 }
 
 func (m Model) renderTopNav() string {
-	left := StepEyebrowStyle.Render("sdlc v4.0 · SkillBot")
+	left := StepEyebrowStyle.Render("sdlc v5.0 · SkillBot")
 	active := m.activeNavMode()
 	modes := []string{"install", "guide", "update", "restore", "export", "import", "uninstall"}
 	var rendered []string

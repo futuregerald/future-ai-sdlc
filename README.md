@@ -1,4 +1,4 @@
-# `sdlc` (v4.0)
+# `sdlc` (v5.0)
 
 [![Test](https://github.com/futuregerald/future-ai-sdlc/actions/workflows/test.yaml/badge.svg)](https://github.com/futuregerald/future-ai-sdlc/actions/workflows/test.yaml)
 [![Latest Release](https://img.shields.io/github/v/release/futuregerald/future-ai-sdlc)](https://github.com/futuregerald/future-ai-sdlc/releases/latest)
@@ -13,6 +13,18 @@
   <br>
   <sub>Interactive 3-step TUI wizard &amp; command explorer (<a href="docs/assets/tui-walkthrough.mp4">watch MP4 video</a>)</sub>
 </p>
+
+---
+
+## What's New in v5.0
+
+- **Rename to `future-ai-sdlc` / `sdlc`:** New repository and CLI name with automatic legacy compatibility for `~/.config/skill-installer` state directories (deferred on read-only and `--dry-run` commands), `.skill-installer.yaml`, and `SKILL_INSTALLER_*` environment variables.
+- **Encrypted setup sync (`sdlc export` / `sdlc import`):** Move Antigravity, Claude Code, Prism MCP, and custom flow setups between machines in password-encrypted `.sdlc-sync` bundles (Argon2id + chunked streaming AES-256-GCM) with interactive TUI wizards and `overwrite` / `merge` / `skip` conflict modes.
+- **Prism MCP `portable` / `full` modes:** Export selected projects across Prism tables safely in `portable` mode (default), or capture a WAL-consistent single-file SQLite snapshot with `--prism-mode full`.
+- **Declarative YAML flows:** Extend sync bundles with custom flow definitions in `~/.config/sdlc/flows/*.yaml`, restored strictly as inert data with no auto-executed hooks.
+- **Opt-in `portable-history` Markdown transcripts:** Export project-filtered chat transcripts as clean Markdown + `INDEX.md` (restored `0600` to `~/.config/sdlc/history/`) without copying raw harness internals.
+
+See [Exporting & Importing Encrypted Setups](#exporting--importing-encrypted-setups-sdlc-export--sdlc-import) for the full CLI reference and per-harness matrix.
 
 ---
 

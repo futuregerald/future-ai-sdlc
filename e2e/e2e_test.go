@@ -124,7 +124,7 @@ func buildOrLocateSDLC(t *testing.T) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, goBin, "build", "-ldflags", "-X main.version=4.0.0", "-o", binPath, ".")
+	cmd := exec.CommandContext(ctx, goBin, "build", "-ldflags", "-X main.version=5.0.0", "-o", binPath, ".")
 	cmd.Dir = root
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -256,8 +256,8 @@ func runVerifyAllHarnessesInSandbox(t *testing.T, binPath string, requireRealCLI
 	assertIsolatedSandboxHome(t, sandboxHome)
 
 	verOut := mustRunCLIInSandbox(t, binPath, sandboxHome, sandboxHome, xdgConfig, "version")
-	if !strings.Contains(verOut, "4.0.0") {
-		t.Fatalf("expected version output to contain 4.0.0, got %q", verOut)
+	if !strings.Contains(verOut, "5.0.0") {
+		t.Fatalf("expected version output to contain 5.0.0, got %q", verOut)
 	}
 
 	listOut := mustRunCLIInSandbox(t, binPath, sandboxHome, sandboxHome, xdgConfig, "list", "--long")

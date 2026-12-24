@@ -240,7 +240,7 @@ func TestEndToEnd_4HarnessesBackupRestoreUninstallGuideAndUpdate(t *testing.T) {
 	updateRunner = mockGHRunner{
 		out: map[string][]byte{
 			"gh api repos/futuregerald/future-ai-sdlc/commits/main":    []byte(`{"sha":"abc999","commit":{"message":"feat: new skill"}}`),
-			"gh api repos/futuregerald/future-ai-sdlc/releases/latest": []byte(`{"tag_name":"v4.0.0"}`),
+			"gh api repos/futuregerald/future-ai-sdlc/releases/latest": []byte(`{"tag_name":"v5.0.0"}`),
 		},
 	}
 	if err := runUpdate(nil, nil); err != nil {

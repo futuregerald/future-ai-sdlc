@@ -1,4 +1,4 @@
-# `future-ai-sdlc` (`sdlc` v4.0) — Contributor & AI Agent Guide
+# `future-ai-sdlc` (`sdlc` v5.0) — Contributor & AI Agent Guide
 
 ## 1. Repository Philosophy & Purpose
 

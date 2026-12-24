@@ -29,7 +29,7 @@ RUN go mod download
 
 COPY . /workspace
 
-RUN go build -ldflags "-X main.version=4.0.0" -o /usr/local/bin/sdlc . && \
+RUN go build -ldflags "-X main.version=5.0.0" -o /usr/local/bin/sdlc . && \
     chown -R e2euser:e2euser /workspace
 
 USER e2euser

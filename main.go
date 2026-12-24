@@ -47,7 +47,7 @@ const (
 var content fs.FS = catalog.FS
 
 var (
-	version         = "4.0.0"
+	version         = "5.0.0"
 	force           bool
 	dryRun          bool
 	nonInteract     bool
@@ -185,7 +185,7 @@ func buildRootCommand() *cobra.Command {
 	rootCmd := &cobra.Command{
 		Use:   "sdlc",
 		Short: "Spacious graphical installer & updater for AI coding and product workflows",
-		Long: `sdlc v4.0 — Curated workflows, slash commands, subagents, and skills
+		Long: `sdlc v5.0 — Curated workflows, slash commands, subagents, and skills
 for Google Antigravity, Claude Code, Zed Editor, and OpenCode across Windows, Linux, and macOS.
 
 Run without flags in a terminal to launch the guided graphical TUI, or pass flags for CLI/CI runs.`,
