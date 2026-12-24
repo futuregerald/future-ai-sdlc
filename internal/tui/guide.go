@@ -53,7 +53,7 @@ func RenderPlainGuide(cat *catalog.Catalog, harness, trackID string) string {
 	}
 
 	b.WriteString(fmt.Sprintf("%s  %s -- Quick Tour & Command Guide (%s / %s)\n",
-		BotAvatar(1), TitleStyle.Render("sdlc v4.0"), appName, trackName))
+		BotAvatar(1), TitleStyle.Render("sdlc v5.0"), appName, trackName))
 	b.WriteString(strings.Repeat("-", 76) + "\n\n")
 
 	b.WriteString(TitleStyle.Render("1. THE BASICS: SLASH COMMANDS vs. SKILLS") + "\n\n")

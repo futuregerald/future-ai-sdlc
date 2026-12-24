@@ -15,8 +15,8 @@ func TestLoadEmbeddedCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load(FS) failed: %v", err)
 	}
-	if cat.Version != "4.0.0" {
-		t.Errorf("Version = %q, want 4.0.0", cat.Version)
+	if cat.Version != "5.0.0" {
+		t.Errorf("Version = %q, want 5.0.0", cat.Version)
 	}
 	wantTracks := []string{"opinionated", "basics", "product", "copy-polish", "custom"}
 	if len(cat.Tracks) != len(wantTracks) {
