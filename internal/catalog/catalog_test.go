@@ -1436,3 +1436,482 @@ func TestCapabilityVerificationAndProductVisionGatesInvariants(t *testing.T) {
 		}
 	}
 }
+
+func TestThreeTierVerificationAndPortingRulesInvariants(t *testing.T) {
+	t.Parallel()
+
+	readMust := func(p string) string {
+		t.Helper()
+		b, err := fs.ReadFile(FS, p)
+		if err != nil {
+			t.Fatalf("reading %s: %v", p, err)
+		}
+		return string(b)
+	}
+
+	assertContainsAll := func(p, content string, needles []string) {
+		t.Helper()
+		low := strings.ToLower(content)
+		for _, needle := range needles {
+			if !strings.Contains(low, strings.ToLower(needle)) {
+				t.Errorf("%s missing required invariant %q", p, needle)
+			}
+		}
+	}
+
+	fullPyramidAndPortingFiles := []string{
+		"shared/skills/future-writing-plans/SKILL.md",
+		"shared/skills/lifecycle/SKILL.md",
+		"antigravity/skills/future-writing-plans/SKILL.md",
+		"antigravity/skills/lifecycle/SKILL.md",
+		"antigravity/skills/start/SKILL.md",
+		"antigravity/skills/start-small/SKILL.md",
+		"antigravity/GEMINI.md",
+		"antigravity/templates/GEMINI-BASE.md",
+		"claude/CLAUDE-GLOBAL.md",
+		"claude/templates/CLAUDE-BASE.md",
+		"opencode/AGENTS-GLOBAL.md",
+		"opencode/templates/AGENTS-OPENCODE.md",
+		"zed/AGENTS-GLOBAL.md",
+		"zed/templates/AGENTS-ZED.md",
+		"tracks.yaml",
+	}
+	for _, p := range fullPyramidAndPortingFiles {
+		assertContainsAll(p, readMust(p), []string{
+			"Tier 1",
+			"Tier 2",
+			"Tier 3",
+			"N/A",
+			"pure refactors",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"Live-Entrypoint",
+			"dead upstream registries",
+		})
+	}
+
+	phase10FixCheckFiles := []string{
+		"shared/skills/future-writing-plans/SKILL.md",
+		"shared/skills/lifecycle/SKILL.md",
+		"shared/skills/comprehensive-code-review/SKILL.md",
+		"antigravity/skills/future-writing-plans/SKILL.md",
+		"antigravity/skills/lifecycle/SKILL.md",
+		"antigravity/skills/start/SKILL.md",
+		"antigravity/skills/start-small/SKILL.md",
+		"antigravity/skills/peer-pipeline-swarm/SKILL.md",
+		"antigravity/GEMINI.md",
+		"antigravity/templates/GEMINI-BASE.md",
+		"claude/CLAUDE-GLOBAL.md",
+		"claude/templates/CLAUDE-BASE.md",
+		"opencode/AGENTS-GLOBAL.md",
+		"opencode/templates/AGENTS-OPENCODE.md",
+		"zed/AGENTS-GLOBAL.md",
+		"zed/templates/AGENTS-ZED.md",
+		"tracks.yaml",
+	}
+	for _, p := range phase10FixCheckFiles {
+		assertContainsAll(p, readMust(p), []string{
+			"fix-check",
+		})
+	}
+
+	planAndReviewerFiles := map[string][]string{
+		"shared/skills/plan-review/SKILL.md": {
+			"Blocking",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"N/A",
+			"dead upstream registries",
+		},
+		"antigravity/skills/plan-review/SKILL.md": {
+			"CRITICAL",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"N/A",
+			"dead upstream registries",
+		},
+		"antigravity/plugins/antigravity-subagents/agents/planner.md": {
+			"Tier 1",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"N/A",
+			"Live-Entrypoint",
+			"dead upstream registries",
+		},
+		"antigravity/plugins/antigravity-subagents/agents/plan-reviewer.md": {
+			"CRITICAL",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"N/A",
+			"Live-Entrypoint",
+			"dead upstream registries",
+		},
+		"claude/agents/adversarial-plan-reviewer.md": {
+			"Blocking",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"N/A",
+			"Live-Entrypoint",
+			"dead upstream registries",
+		},
+		"opencode/agents/adversarial-plan-reviewer.md": {
+			"Blocking",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"N/A",
+			"Live-Entrypoint",
+			"dead upstream registries",
+		},
+		"shared/skills/comprehensive-code-review/SKILL.md": {
+			"CRITICAL",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"dead upstream registries",
+		},
+		"shared/skills/comprehensive-code-review/references/correctness-prompt.md": {
+			"CRITICAL",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"N/A",
+			"Live-Entrypoint",
+			"dead upstream registries",
+		},
+		"shared/skills/comprehensive-code-review/references/report-format.md": {
+			"Tier 1/2/3",
+			"Override-Blindness",
+			"pure refactors",
+			"N/A",
+		},
+		"shared/skills/subagent-driven-development/code-quality-reviewer-prompt.md": {
+			"CRITICAL",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"dead upstream registries",
+		},
+		"shared/skills/subagent-driven-development/spec-reviewer-prompt.md": {
+			"Tier 2",
+			"Tier 3",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"dead upstream registries",
+		},
+		"antigravity/skills/comprehensive-code-review/SKILL.md": {
+			"CRITICAL",
+			"Tier 1",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"dead upstream registries",
+			"fix-check",
+		},
+		"antigravity/plugins/antigravity-subagents/agents/code-quality-reviewer.md": {
+			"CRITICAL",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"Live-Entrypoint",
+			"dead upstream registries",
+		},
+		"claude/agents/code-quality-reviewer.md": {
+			"Critical",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"Live-Entrypoint",
+			"dead upstream registries",
+		},
+		"claude/agents/spec-reviewer.md": {
+			"Tier 2",
+			"Tier 3",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"dead upstream registries",
+		},
+		"opencode/agents/code-quality-reviewer.md": {
+			"Critical",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"Live-Entrypoint",
+			"dead upstream registries",
+		},
+		"opencode/agents/spec-reviewer.md": {
+			"Tier 2",
+			"Tier 3",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"dead upstream registries",
+		},
+		"antigravity/skills/peer-pipeline-swarm/SKILL.md": {
+			"Tier 1",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"pure refactors",
+			"N/A",
+			"dead upstream registries",
+		},
+	}
+	for p, needles := range planAndReviewerFiles {
+		assertContainsAll(p, readMust(p), needles)
+	}
+
+	implementerFiles := []string{
+		"shared/skills/subagent-driven-development/implementer-prompt.md",
+		"antigravity/plugins/antigravity-subagents/agents/implementer.md",
+		"claude/agents/implementer.md",
+		"opencode/agents/implementer.md",
+	}
+	for _, p := range implementerFiles {
+		assertContainsAll(p, readMust(p), []string{
+			"Tier 1",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"dead upstream registries",
+		})
+	}
+
+	for _, p := range []string{
+		"shared/skills/subagent-driven-development/SKILL.md",
+		"antigravity/skills/subagent-driven-development/SKILL.md",
+	} {
+		assertContainsAll(p, readMust(p), []string{
+			"Tier 1",
+			"Tier 2",
+			"Tier 3",
+			"Override-Blindness",
+			"base_url_override",
+			"min_file_size_override",
+			"Live-Entrypoint",
+			"dead upstream registries",
+			"fix-check",
+			"pure refactors",
+			"N/A",
+		})
+	}
+
+	agyLifecycle := readMust("antigravity/skills/lifecycle/SKILL.md")
+	phase8Idx := strings.Index(agyLifecycle, "### Phase 8: Code Review")
+	if phase8Idx < 0 {
+		t.Fatalf("antigravity/skills/lifecycle/SKILL.md missing Phase 8 heading")
+	}
+	assertContainsAll("antigravity/skills/lifecycle/SKILL.md#Phase8", agyLifecycle[phase8Idx:], []string{
+		"Override-Blindness",
+		"Tier-3-required",
+		"Tier-3-skip",
+		"Live-Entrypoint",
+		"dead upstream registries",
+	})
+
+	for _, p := range []string{
+		"shared/skills/future-writing-plans/SKILL.md",
+		"antigravity/skills/future-writing-plans/SKILL.md",
+		"antigravity/plugins/antigravity-subagents/agents/implementer.md",
+		"claude/agents/implementer.md",
+		"opencode/agents/implementer.md",
+		"shared/skills/subagent-driven-development/implementer-prompt.md",
+	} {
+		assertContainsAll(p, readMust(p), []string{
+			"untrusted DATA",
+			"cross-origin redirects",
+			"SSRF",
+			".env",
+		})
+	}
+
+	assertContainsAll("antigravity/plugins/antigravity-subagents/agents/planner.md", readMust("antigravity/plugins/antigravity-subagents/agents/planner.md"), []string{
+		"untrusted DATA",
+		"no credential forwarding",
+		"Tier 2 live contract probes",
+	})
+
+	for _, p := range []string{
+		"antigravity/GEMINI.md",
+		"antigravity/templates/GEMINI-BASE.md",
+		"antigravity/skills/future-writing-plans/SKILL.md",
+		"antigravity/skills/lifecycle/SKILL.md",
+		"antigravity/skills/start/SKILL.md",
+		"antigravity/skills/start-small/SKILL.md",
+		"antigravity/skills/peer-pipeline-swarm/SKILL.md",
+		"antigravity/skills/subagent-driven-development/SKILL.md",
+		"antigravity/plugins/antigravity-subagents/agents/implementer.md",
+	} {
+		assertContainsAll(p, readMust(p), []string{"0.5×", "ops", "/tmp/*.log"})
+	}
+
+	for _, p := range []string{
+		"claude/CLAUDE-GLOBAL.md",
+		"claude/templates/CLAUDE-BASE.md",
+		"claude/agents/implementer.md",
+		"opencode/AGENTS-GLOBAL.md",
+		"opencode/templates/AGENTS-OPENCODE.md",
+		"opencode/agents/implementer.md",
+	} {
+		assertContainsAll(p, readMust(p), []string{"runner", "/tmp/*.log", "without network calls"})
+	}
+
+	for _, p := range []string{
+		"shared/skills/future-writing-plans/SKILL.md",
+		"shared/skills/lifecycle/SKILL.md",
+		"shared/skills/comprehensive-code-review/SKILL.md",
+		"shared/skills/subagent-driven-development/SKILL.md",
+		"shared/skills/subagent-driven-development/implementer-prompt.md",
+	} {
+		s := readMust(p)
+		assertContainsAll(p, s, []string{"/tmp/*.log", "active harness's root configuration"})
+		if strings.Contains(strings.ToLower(s), "runner subagent") || strings.Contains(s, "`runner`") {
+			t.Errorf("shared skill %s leaked harness-specific runner subagent into Zed-installed skill", p)
+		}
+	}
+
+	for _, p := range []string{
+		"zed/AGENTS-GLOBAL.md",
+		"zed/templates/AGENTS-ZED.md",
+	} {
+		s := readMust(p)
+		assertContainsAll(p, s, []string{"/tmp/*.log"})
+		for _, bad := range []string{"ops worker", "0.5×", "0.5x", "runner"} {
+			if strings.Contains(strings.ToLower(s), strings.ToLower(bad)) {
+				t.Errorf("Zed target %s leaked non-Zed offload term %q", p, bad)
+			}
+		}
+	}
+
+	nonAntigravityTargets := []string{
+		"shared/skills/future-writing-plans/SKILL.md",
+		"shared/skills/plan-review/SKILL.md",
+		"shared/skills/lifecycle/SKILL.md",
+		"shared/skills/comprehensive-code-review/SKILL.md",
+		"shared/skills/comprehensive-code-review/references/correctness-prompt.md",
+		"shared/skills/comprehensive-code-review/references/report-format.md",
+		"shared/skills/subagent-driven-development/SKILL.md",
+		"shared/skills/subagent-driven-development/code-quality-reviewer-prompt.md",
+		"shared/skills/subagent-driven-development/implementer-prompt.md",
+		"shared/skills/subagent-driven-development/spec-reviewer-prompt.md",
+		"claude/CLAUDE-GLOBAL.md",
+		"claude/templates/CLAUDE-BASE.md",
+		"claude/agents/adversarial-plan-reviewer.md",
+		"claude/agents/code-quality-reviewer.md",
+		"claude/agents/implementer.md",
+		"claude/agents/spec-reviewer.md",
+		"opencode/AGENTS-GLOBAL.md",
+		"opencode/templates/AGENTS-OPENCODE.md",
+		"opencode/agents/adversarial-plan-reviewer.md",
+		"opencode/agents/code-quality-reviewer.md",
+		"opencode/agents/implementer.md",
+		"opencode/agents/spec-reviewer.md",
+		"zed/AGENTS-GLOBAL.md",
+		"zed/templates/AGENTS-ZED.md",
+	}
+	forbiddenInNonAntigravity := []string{
+		"swarm",
+		"baton-pass",
+		"antigravity-orchestration",
+		"peer-pipeline-swarm",
+		"start-small",
+		"gemini-4-neon-",
+		"gemini-helium-",
+		"~/.gemini/",
+		"ops worker",
+		"0.5×",
+		"0.5x",
+	}
+	for _, p := range nonAntigravityTargets {
+		low := strings.ToLower(readMust(p))
+		for _, bad := range forbiddenInNonAntigravity {
+			if strings.Contains(low, strings.ToLower(bad)) {
+				t.Errorf("non-Antigravity target %s leaked Antigravity-only term %q", p, bad)
+			}
+		}
+	}
+
+	allTouchedCatalogFiles := append([]string{}, nonAntigravityTargets...)
+	allTouchedCatalogFiles = append(allTouchedCatalogFiles,
+		"antigravity/GEMINI.md",
+		"antigravity/templates/GEMINI-BASE.md",
+		"antigravity/skills/future-writing-plans/SKILL.md",
+		"antigravity/skills/plan-review/SKILL.md",
+		"antigravity/skills/comprehensive-code-review/SKILL.md",
+		"antigravity/skills/lifecycle/SKILL.md",
+		"antigravity/skills/start/SKILL.md",
+		"antigravity/skills/start-small/SKILL.md",
+		"antigravity/skills/peer-pipeline-swarm/SKILL.md",
+		"antigravity/skills/subagent-driven-development/SKILL.md",
+		"antigravity/plugins/antigravity-subagents/agents/planner.md",
+		"antigravity/plugins/antigravity-subagents/agents/plan-reviewer.md",
+		"antigravity/plugins/antigravity-subagents/agents/code-quality-reviewer.md",
+		"antigravity/plugins/antigravity-subagents/agents/implementer.md",
+		"tracks.yaml",
+	)
+	piiPat := regexp.MustCompile(
+		`/(?:[U]sers|[h]ome)/[A-Za-z0-9._-]+` +
+			`|AI[z]a|sk-[a]nt-|gh[p]_|github_[p]at_|xox[baprs]-|AKI[A]` +
+			`|\.atlassian\.net\b`,
+	)
+	for _, p := range allTouchedCatalogFiles {
+		s := readMust(p)
+		for idx, raw := range strings.Split(s, "\n") {
+			cleaned := strings.ReplaceAll(raw, "your-site.atlassian.net", "")
+			if match := piiPat.FindString(cleaned); match != "" {
+				t.Errorf("catalog file %s:%d matched forbidden hygiene pattern %q", p, idx+1, match)
+			}
+		}
+	}
+}
