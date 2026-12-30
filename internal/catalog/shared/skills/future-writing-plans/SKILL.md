@@ -79,7 +79,7 @@ Keep it current:
 
 Goal · **Product & Design Sources** · **Acceptance Criteria & Success Metrics** · **Impact Analysis (Affected Callers)** · Approach · Step-by-step TDD tasks · Risks · Rollback · Out of scope.
 
-**Every plan MUST contain an `Acceptance Criteria & Success Metrics` table** before any tasks are written. Every commitment made for the phase — from the Product/Business Goals, Point-of-View Brief (`docs/point-of-view/*.md`), PRD/Decisions (`docs/prd.md`, `docs/decisions/*.md`), and Approved UI Design (`design-demos/*/direction-approved.md`, including responsive breakpoints, header/navigation parity, interactive animations/filtering, and visual assets) — must map to a concrete `AC-N` row naming the **mounted/wired runtime entry point** (`file:Symbol`) and a measurable verification gate. A unit test on an isolated, unwired helper function never satisfies a user-facing or runtime acceptance criterion.
+**Every plan MUST contain an `Acceptance Criteria & Success Metrics` table** before any tasks are written. Every commitment made for the phase — from the Product/Business Goals, Point-of-View Brief (`docs/point-of-view/*.md` or `~/.claude/point-of-view/*.md`), PRD/Decisions (`docs/prd.md`, `docs/decisions/*.md`), Approved UI Design (`design-demos/*/direction-approved.md`, including responsive breakpoints, header/navigation parity, interactive animations/filtering, and visual assets), and prior roadmap phases (including backend daemons, workers, downloaders, pipelines, and OS hooks) — must map to a concrete `AC-N` row naming the **non-mock production call path** (`file:Symbol`), an **external-I/O-only mock boundary**, and a concrete **verification proof**. A unit test on an isolated, unwired helper function or a `mock_mode` shortcut that bypasses the real subsystem never satisfies a capability acceptance criterion.
 
 **Every plan MUST contain an Impact Analysis (Affected Callers)** — the call chain, up and down, of every symbol
 the change touches. See *System Thinking: Trace Before You Touch* in CLAUDE.md. BLAST-RADIUS
@@ -123,10 +123,15 @@ Each step is one action, 2–5 minutes:
 
 ## Acceptance Criteria & Success Metrics (Required Gate)
 
-| ID | Source (Goal / Brief / PRD / Design) | Required Runtime Behavior | Success Metric / Measurable Target | Mounted / Wired Entry Point (`file:Symbol`) | Verification (Unit Test + Runtime/Emulator Check) |
-|----|--------------------------------------|---------------------------|------------------------------------|---------------------------------------------|---------------------------------------------------|
-| AC-1 | Brief §1 / Design (`direction-approved.md`) | Phone (`<600dp`) and Tablet (`>=600dp`) both render the top brand header and non-wrapping navigation | 100% of breakpoints render `top-brand-header`; bottom nav stays single-row (`flex: 1` per tab, `0` wrapped rows at `360dp–412dp`) | `src/App.tsx:AppShell` | `screens.test.ts` + live browser/emulator screenshot check |
-| AC-2 | Phase Goal / Extension Parity | Search filtering animates rank transitions and new-item stagger in the mounted list | Existing cards glide via FLIP delta (`computeFilterTransitionDelta` wired into `<Animated.View>`); new matches stagger at `18ms/row` | `src/components/TactileCard.tsx:TactileCard`, `src/screens/SearchScreen.tsx:SearchScreen` | `screens.test.ts` + live filter interaction |
+| ID | Source (Goal / Brief / PRD / Design) | Required Runtime Behavior | Success Metric / Measurable Target | Non-Mock Production Call Path (`file:Symbol`) | Allowed Mock Boundary (External I/O Only) | Verification Proof (Real Path + Fault Case) |
+|----|--------------------------------------|---------------------------|------------------------------------|-----------------------------------------------|-------------------------------------------|---------------------------------------------|
+| AC-1 | Brief §1 / Design (`direction-approved.md`) | Phone (`<600dp`) and Tablet (`>=600dp`) both render the top brand header and non-wrapping navigation | 100% of breakpoints render `top-brand-header`; bottom nav stays single-row (`flex: 1` per tab, `0` wrapped rows at `360dp–412dp`) | `src/App.tsx:AppShell` | None (real component tree) | `screens.test.ts` + live browser/emulator screenshot check |
+| AC-2 | Phase Goal / Integration Wiring | Post-call pipeline runs real diarization + voiceprint matching on recorded tracks | Produces `>=2` distinct speaker segments with matched profile IDs; `0` allocated-but-uncalled backends | `src/runtime/pipeline:runPostCall -> src/diarization/` | Loopback HTTP / synthetic PCM fixture only (never mock diarization itself) | Integration test exercising real `runPostCall` + dead-wiring check |
+
+### Capability Verification & Production Reachability Rules (Mandatory on Every Plan)
+1. **Plan how EVERY capability will be verified before writing code:** Every promised capability (UI, background loops, hardware/OS hooks, downloaders, pipelines, CLI/API routes) must specify an exact verification command or test that proves the capability works end-to-end — never defer verification to "future work" or accept an existence-only / no-op stub (existence-only check, hardcoded single-segment fallback, `nil`-injected dependency) as done.
+2. **Mock only external I/O boundaries, NEVER the capability under test:** Smoke and integration tests may substitute hardware devices, OS permission/keychain prompts, or remote hosts (via loopback HTTP), but MUST execute the real production wiring, state machines, parsers, pipelines, and downloaders — never a `mock_mode` branch that skips instantiating or calling them.
+3. **Mandatory Production Reachability / Dead-Wiring Gate (integration & multi-phase plans):** Whenever a plan wires subsystems built in earlier phases into an app entrypoint or runtime hub, include an explicit task & verification gate proving every prior-phase subsystem and every allocated/initialized backend handle is reachable from the real non-mock entrypoint with `>=1` live production call site (zero create+destroy-only dead fields, zero `nil`-injected production detectors/backends).
 
 ## Affected Callers (Impact Analysis)
 - Breaking callers (with consequence): ...
@@ -164,7 +169,8 @@ line numbers still hold after the earlier ones have run.
 ## Remember
 
 - Exact file paths always
-- Every task must trace to one or more `AC-N` rows in `## Acceptance Criteria & Success Metrics`, and every `AC-N` row must be wired into the real mounted/runtime entry point (never satisfied by exporting an unused helper just for a unit test)
+- Every task must trace to one or more `AC-N` rows in `## Acceptance Criteria & Success Metrics`, and every `AC-N` row must name the real non-mock production call path, an external-I/O-only mock boundary, and a verification proof that exercises the real capability (never satisfied by exporting an unused helper just for a unit test, a `mock_mode` bypass, a `nil`-injected production dependency, or an existence-only / no-op stub)
+- Integration and multi-phase plans must include an explicit Production Reachability / Dead-Wiring check confirming zero prior-phase packages or allocated backend handles sit uncalled on the live non-mock path
 - Exact signatures and test cases, not "add validation"; literal code only where the text is the decision
 - Exact commands with expected output (plus live browser/emulator verification gates whenever UI, layout, or animations are touched)
 - State what your test suite does **not** prove, so nobody cites a green run as evidence

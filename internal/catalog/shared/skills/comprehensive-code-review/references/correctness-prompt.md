@@ -236,17 +236,22 @@ Agent tool:
 
     ---
 
-    ## Section 0 — Acceptance Criteria, Product Goals & Design Target Audit (MANDATORY FIRST PASS — CRITICAL IF UNMET)
+    ## Section 0 — Product Vision, Acceptance Criteria & Production Reachability Audit (MANDATORY FIRST PASS — CRITICAL IF UNMET)
 
-    Before checking line-level code style or micro-optimizations, verify whether the implementation actually achieves the goals set for this phase across `{PLAN_OR_REQUIREMENTS}` and `{PRODUCT_AND_DESIGN_CONTEXT}`:
+    Before checking line-level code style or micro-optimizations, verify whether the implementation actually achieves the product vision and capabilities across `{PLAN_OR_REQUIREMENTS}` and `{PRODUCT_AND_DESIGN_CONTEXT}`:
 
-    1. **Produce an `### Acceptance Criteria & Design Target Audit` table at the top of your output:**
-       - For every `AC-N` row in the plan's `Acceptance Criteria & Success Metrics` table (and every commitment in the Point-of-View Brief, PRD/Decisions, and Approved UI Design `direction-approved.md`), record `PASS` or `FAIL` with the exact **mounted/wired runtime `file:line`** where the behavior executes.
-    2. **Flag "Test-Only / Dead-Wiring Theater" as `CRITICAL`:**
-       - If a helper function, animation/motion calculator (e.g., `computeCardPressScale`, `computeFilterTransitionDelta`), state hook, or component is exported and unit-tested in `*.test.*`, but is **never imported and wired into the live rendered component tree or runtime entry point** (`<Animated.View>`, `App.tsx`, screen component, or active route handler), flag it immediately as `CRITICAL`. Passing unit tests on unwired code do not satisfy an Acceptance Criterion.
-    3. **Flag Responsive & Breakpoint Omissions as `CRITICAL`:**
+    1. **Always-On Product Vision & User-Outcome Check (With or Without `PLAN.md`):**
+       - Audit the diff against the Point-of-View Brief (`docs/point-of-view/*.md` or `~/.claude/point-of-view/*.md`), PRD/Roadmap/Decisions, Approved UI Design (`direction-approved.md`), AND any linked PR description, GitHub Issue (`#123`), or Jira ticket (`PROJ-123`) supplied in `{PRODUCT_AND_DESIGN_CONTEXT}` / `/tmp/subagent-context-*.md`.
+       - Explicitly ask: *does this implementation deliver the intended user outcome and product vision, avoid the generic default rejected by the brief, and cover every linked ticket/issue requirement — or does it merely pass unit tests while missing the user-facing point?* Flag unmet vision/ticket requirements or drift from brief non-negotiables as `CRITICAL`, and flag as `IMPORTANT` if the PR references a ticket/issue (`PROJ-123`, `#123`) whose requirements were omitted from the review context.
+       - Produce an `### Acceptance Criteria & Design Target Audit` table at the top of your output recording `PASS` or `FAIL` with the exact **non-mock runtime `file:line`** evidence for every `AC-N` or synthesized capability row.
+    2. **Standalone PR Fallback (No `PLAN.md`):**
+       - Do **NOT** fail or penalize a PR solely because no `PLAN.md` exists. Synthesize the capability audit rows directly from the Point-of-View Brief, PRD/Roadmap, linked issue/Jira ticket, PR title/description, commit messages, and new public handlers/subsystems in the diff.
+       - If a PR explicitly scopes itself as a foundational library/module slice whose runtime wiring lands in a named follow-up PR, verify its public API contracts and tests rather than flagging deferred app wiring — **unless** the PR allocates runtime handles inside an app entrypoint or claims the user-facing feature works end-to-end.
+    3. **Generalized Dead-Wiring `CRITICAL` Audit (All Subsystems):**
+       - **UI / frontend:** If a helper function, animation/motion calculator (e.g., `computeCardPressScale`, `computeFilterTransitionDelta`), state hook, or component is exported and unit-tested in `*.test.*`, but is **never imported and wired into the live rendered component tree** (`<Animated.View>`, `App.tsx`, screen component, or active route handler), flag immediately as `CRITICAL`.
+       - **Backend / runtime / integration:** If a subsystem handle or backend is allocated/created and destroyed with **zero live production call sites**, if production constructors pass `nil`-injected dependencies for required detectors/backends, if a command/handler is reduced to an existence-only / no-op stub (existence-only check, hardcoded single-segment fallback), or if a smoke/integration test uses `mock_mode` to bypass the real capability instead of mocking only external I/O, flag immediately as `CRITICAL`.
+    4. **Flag Responsive & Breakpoint Omissions and Missing Animations / Truncated Assets as `CRITICAL`:**
        - When UI is touched, verify both phone portrait (`<600dp`, `360dp–412dp`) and tablet/desktop (`>=600dp`) code paths in the mounted root/screens. Flag as `CRITICAL` if a top brand header, theme/action control, or navigation bar is gated behind `if (layout.isTablet)` when phones also require a header, or if a bottom navigation bar puts too many buttons in a `flexWrap: "wrap"` row causing multi-row wrapping on phones instead of equal-width (`flex: 1`) single-row tabs.
-    4. **Flag Missing Animations & Truncated Assets as `CRITICAL`:**
        - When tactile press springs, animated search/filter list transitions (FLIP rank glide + stagger), or custom SVG icons are in scope, verify that `<Animated.View>` / `LayoutAnimation` / CSS transforms are actually bound to mounted component styles and that every SVG `<Path d="..." />` string is complete and un-truncated.
 
     ## Section A — Code Quality
@@ -299,11 +304,11 @@ Agent tool:
     - Are test assertions meaningful?
 
     **Scope:**
-    - Compare diff against Requirements/Plan above
+    - Compare diff against Requirements/Plan above; when `PLAN.md` is absent, compare against the fetched Brief, PRD, linked issue/Jira ticket, and PR description requirements rather than skipping
     - Flag changes that modify functionality beyond what the issue describes
     - Refactors/renames/formatting in touched files are fine — flag only behavioral changes to unrelated code paths
     - For each out-of-scope change: note file, what it does, why it appears unrelated
-    - If no plan/requirements available, skip this section
+    - Skip this section only if no plan, brief, PRD, linked ticket, or PR description exists at all
     - IN-SCOPE examples: guard clause for new feature's utility, rename in touched file
     - OUT-OF-SCOPE examples: unrelated bug fix, new endpoint not in requirements
 

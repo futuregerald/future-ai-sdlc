@@ -63,8 +63,8 @@ For PR reviews, also fetch PR metadata via `gh` CLI or GitHub API.
 | `{FAST_TEST_GATE_OUTPUT}` | Passing fast unit test & linter/typecheck output from the orchestrator's shell |
 | `{PR_DESCRIPTION}` | PR body from `gh pr view --json body` or user-provided context |
 | `{FILE_LIST}`, `{BASE_SHA}`, `{HEAD_SHA}`, `{PR_URL}` | Git commands or PR metadata |
-| `{PLAN_OR_REQUIREMENTS}` | See Requirements Resolution below (includes `PLAN.md` and its `Acceptance Criteria & Success Metrics` table) |
-| `{PRODUCT_AND_DESIGN_CONTEXT}` | Point-of-View Brief (`docs/point-of-view/*.md`), PRD/Decisions (`docs/prd.md`, `docs/decisions/*.md`, `docs/roadmap.md`), and Approved UI Design (`design-demos/*/direction-approved.md`) |
+| `{PLAN_OR_REQUIREMENTS}` | See Requirements Resolution below (includes `PLAN.md` and its `Acceptance Criteria & Success Metrics` Capability Verification Matrix, or Standalone PR Fallback when no `PLAN.md` exists) |
+| `{PRODUCT_AND_DESIGN_CONTEXT}` | Point-of-View Brief (`docs/point-of-view/*.md` AND `~/.claude/point-of-view/*.md`), PRD/Decisions (`docs/prd.md`, `docs/decisions/*.md`, `docs/roadmap.md`), Approved UI Design (`design-demos/*/direction-approved.md`), and linked PR/issue/Jira tickets (`gh pr view`, `gh issue view`, `PROJ-123`) |
 | `{CODEBASE_CONTEXT}` | See [references/codebase-intelligence.md](references/codebase-intelligence.md) Part 1 — **must contain actual content** |
 | `{CONVENTIONS_CONTEXT}` | See [references/codebase-intelligence.md](references/codebase-intelligence.md) Part 2 — the repo's own ADRs and guideline docs |
 | `{PROJECT}` | Index project name, from `codebase-memory-mcp cli list_projects`. `"(unavailable)"` if there is no index |
@@ -83,14 +83,14 @@ Detect from project files: `Gemfile` (Rails), `package.json` (Next/React/Express
 
 ### Requirements, Product Brief & Design Resolution
 
-1. **Plan doc & Acceptance Criteria (`{PLAN_OR_REQUIREMENTS}`)** — Read `PLAN.md` or `docs/plans/*.md` and include its `## Acceptance Criteria & Success Metrics` table (`AC-1`, `AC-2`, … with required runtime behavior, measurable target, and mounted `file:Symbol` entry point) verbatim.
-2. **Product, Point-of-View Brief & Approved UI Design (`{PRODUCT_AND_DESIGN_CONTEXT}`)** — Resolve and include paths/commitments from:
-   - Point-of-View Brief (`docs/point-of-view/*.md` or `~/.claude/point-of-view/*.md`)
-   - PRD & Product Decisions (`docs/prd.md`, `docs/decisions/*.md`, `docs/roadmap.md`)
-   - Approved UI Design (`design-demos/*/direction-approved.md`, including phone `<600dp` vs. tablet/desktop breakpoints, header/navigation parity, interactive animations/filtering, and icon/asset specs)
-3. **Jira ticket / GitHub issue** — key in branch name or PR body (`Closes #N`, `Fixes #N`), fetch via `getJiraIssue` or `gh issue view`.
-
-Fallback: "No external requirements found — infer scope from PR description and commits."
+1. **Pre-Flight Product Vision & Linked Ticket Fetch (Mandatory Even Without `PLAN.md`):**
+   - Resolve and include exact paths or verbatim commitments from every relevant **Point-of-View Brief** (`docs/point-of-view/*.md` AND `~/.claude/point-of-view/*.md`), **PRD & Product Decisions** (`docs/prd.md`, `docs/decisions/*.md`, `docs/roadmap.md`), and **Approved UI Design** (`design-demos/*/direction-approved.md`, including phone `<600dp` vs. tablet/desktop breakpoints, header/navigation parity, interactive animations/filtering, and icon/asset specs).
+   - Extract every linked **PR description, GitHub Issue (`Closes #N`, `Fixes #N`), or Jira ticket (`PROJ-123`)** from the branch name, commits, or PR body (`gh pr view`, `gh issue view`, or `getJiraIssue`) and embed the problem statement, user goal, and acceptance criteria directly in `{PRODUCT_AND_DESIGN_CONTEXT}` / `/tmp/subagent-context-<project>-<stream>.md` so read-only reviewers verify product-vision fit — not just line-level style.
+2. **Plan Doc & Capability Verification Matrix (`{PLAN_OR_REQUIREMENTS}`):**
+   - When `PLAN.md` or `docs/plans/*.md` exists, include its `## Acceptance Criteria & Success Metrics` matrix (`AC-1`, `AC-2`, … with required runtime behavior, measurable target, non-mock production call path `file:Symbol`, external-I/O-only mock boundary, and verification proof) verbatim.
+   - **Standalone PR Fallback (No `PLAN.md`):** Never fail or penalize a PR solely because no `PLAN.md` exists. Synthesize expected capability rows directly from the fetched Brief, PRD/Roadmap, linked GitHub issue / Jira ticket, PR description, commits, and diff. Respect PRs explicitly scoped as a foundational library slice whose runtime wiring lands in a named follow-up PR — **unless** the PR allocates runtime handles inside an app entrypoint or claims the user-facing capability works end-to-end.
+3. **Generalized Dead-Wiring `CRITICAL` Audit (All Subsystems):**
+   - Reviewers audit every claimed capability against real non-mock production call paths and flag as `CRITICAL`: allocated/initialized backend handles with zero live production call sites, `nil`-injected production dependencies, existence-only / no-op stubs, `mock_mode` capability-bypassing tests, and unwired test-only UI helper theater.
 
 ### Review Comments
 

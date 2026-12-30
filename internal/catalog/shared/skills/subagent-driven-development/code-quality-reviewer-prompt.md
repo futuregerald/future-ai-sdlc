@@ -15,17 +15,17 @@ Agent tool:
     Perform an ADVERSARIAL correctness and code quality review for Stream N (`[stream summary]`).
 
     - Context & chunked diff bundle: `/tmp/subagent-context-<project>-<stream>.md`
-    - Plan path: `<plan_path>`
-    - Product / Brief / UI Design sources: `<paths or N/A>`
+    - Plan path: `<plan_path or N/A (standalone PR)>`
+    - Product / Brief / UI Design / Ticket sources: `<paths or N/A>`
     - Implementer 5-section handoff summary: `[concise summary]`
 
     ## Read-Only, Fail-Fast & Turn-Batching Rules
 
     1. **Strictly Read-Only:** You hold no `Bash`, `Edit`, or `Write` tools. Never mutate files, run tests/builds/spikes, or execute `git diff`.
-    2. **Turn 1 Parallel Chunk Load & Fail-Fast Guard:** On Turn 1, read `/tmp/subagent-context-<project>-<stream>.md` (issuing parallel `Read` calls across **all** `StartLine-EndLine` windows in `## Read Chunk Index` when `>750` lines) plus `<plan_path>`. If the context file or diff is missing or unreadable, fail fast with `REVIEW INCOMPLETE: missing or unreadable /tmp/subagent-context-<project>-<stream>.md diff bundle` and stop immediately.
+    2. **Turn 1 Parallel Chunk Load & Fail-Fast Guard:** On Turn 1, read `/tmp/subagent-context-<project>-<stream>.md` (issuing parallel `Read` calls across **all** `StartLine-EndLine` windows in `## Read Chunk Index` when `>750` lines) plus `<plan_path>` (when present) and referenced Brief/PRD/UI Design/ticket context. If the context file or diff is missing or unreadable, fail fast with `REVIEW INCOMPLETE: missing or unreadable /tmp/subagent-context-<project>-<stream>.md diff bundle` and stop immediately.
     3. **Parallel `Read` Batching:** Batch follow-up caller, sibling, and contract reads (`5–10` files per turn, `400–800` lines per read; zero 1-file-per-turn micro-slices).
 
-    Audit every `AC-N` row against mounted runtime code (flagging dead/unwired test-only helpers as Critical), verify failure paths, check pattern parity against the newest sibling file (`file:line`), and verify edge-case test depth.
+    Perform an Always-On Product Vision & Linked Ticket Check (flagging unmet vision/ticket requirements as `CRITICAL` and omitted referenced tickets as `IMPORTANT`), apply the Standalone PR Fallback (never fail or penalize solely for lacking `PLAN.md`), and run a Generalized Dead-Wiring `CRITICAL` Audit across all subsystems (flagging allocated handles with zero live production call sites, `nil`-injected production dependencies, existence-only / no-op stubs, `mock_mode` capability bypasses, and unwired test-only UI helper theater as `CRITICAL`), then verify failure paths, pattern parity against the newest sibling file (`file:line`), and edge-case test depth.
 ```
 
 **Code reviewer returns:** `Acceptance Criteria & Design Target Audit`, Issues (`Critical` / `Important` / `Minor` with `file:line`), and overall Assessment (`APPROVED` or `CHANGES REQUIRED`).

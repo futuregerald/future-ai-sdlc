@@ -43,7 +43,7 @@ On Turn 1, read /tmp/subagent-context-<project>-<stream>.md (all ## Read Chunk I
 ## CRITICAL: Do Not Trust the Report
 
 Verify every claim independently by reading the mounted runtime code:
-1. **Missing or unwired requirements:** Confirm every `AC-N` row in `## Acceptance Criteria & Success Metrics` is wired into its named runtime entry point (`file:Symbol`), not merely exported for a unit test.
+1. **Missing or unwired requirements:** Confirm every `AC-N` row in `## Acceptance Criteria & Success Metrics` is wired into its named non-mock runtime entry point (`file:Symbol`), not merely exported for a unit test. Flag `mock_mode` capability bypasses, `nil`-injected production dependencies, existence-only / no-op stubs, allocated-but-uncalled backend handles, and unwired UI helper theater as Missing / Unwired.
 2. **Extra/unrequested scope:** Flag unrequested flags, files, or over-engineered abstractions outside the spec.
 3. **Misinterpretations:** Compare actual behavior, edge cases, and contract shapes against the plan line by line.
 
