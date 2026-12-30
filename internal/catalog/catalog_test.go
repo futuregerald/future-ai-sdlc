@@ -1351,7 +1351,7 @@ func TestCapabilityVerificationAndProductVisionGatesInvariants(t *testing.T) {
 	}
 	for _, p := range openCodeFiles {
 		s := readMust(p)
-		for _, bad := range []string{"~/.claude/", "~/.gemini/"} {
+		for _, bad := range []string{"~/.claude/", "~/.gemini/", "~/.agents/point-of-view/"} {
 			if strings.Contains(s, bad) {
 				t.Errorf("OpenCode target %s leaked foreign harness path %q", p, bad)
 			}
@@ -1375,9 +1375,21 @@ func TestCapabilityVerificationAndProductVisionGatesInvariants(t *testing.T) {
 		"claude/templates/CLAUDE-BASE.md",
 	} {
 		s := readMust(p)
-		for _, bad := range []string{"~/.gemini/", "~/.config/opencode/"} {
+		for _, bad := range []string{"~/.gemini/", "~/.config/opencode/", "~/.agents/point-of-view/"} {
 			if strings.Contains(s, bad) {
 				t.Errorf("Claude target %s leaked foreign harness path %q", p, bad)
+			}
+		}
+	}
+
+	for _, p := range []string{
+		"antigravity/GEMINI.md",
+		"antigravity/templates/GEMINI-BASE.md",
+	} {
+		s := readMust(p)
+		for _, bad := range []string{"~/.claude/", "~/.config/opencode/", "~/.agents/point-of-view/"} {
+			if strings.Contains(s, bad) {
+				t.Errorf("Antigravity target %s leaked foreign harness path %q", p, bad)
 			}
 		}
 	}

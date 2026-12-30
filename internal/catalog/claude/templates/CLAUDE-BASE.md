@@ -58,7 +58,7 @@
 - **Reviews run in fresh sub-agents with no shared context.** Never review your own code, and never review a plan in the context that wrote it: shared context makes a reviewer rubber-stamp what it watched being built.
 - **A plan review reads; it never builds the plan.** It checks premises, callers and design against the code, and spikes only a load-bearing premise it cannot settle by reading. Measured: a review that built a plan end to end cost ~161k tokens and found two issues the first gate would have shown within a minute. It runs once; never send a plan back for a second round.
 - **After a fix round, run `fix-check`, not another review.** It walks each original finding against the fix diff and reports FIXED / PARTIAL / NOT FIXED with `file:line` and the covering test. A fresh full review after every fix round costs a full review each time and keeps surfacing new, smaller findings, so the loop never closes. Send back only the rows that are not FIXED, and run `fix-check` again on the next fix.
-- **Any phase that mutates code re-opens BLAST-RADIUS VERIFY.** SIMPLIFY edits, and fix rounds edit. Re-running tests is not enough: a fix that alters a return contract regresses exactly the callers recorded as having no test.
+- **Any phase that mutates code re-opens BLAST-RADIUS & CAPABILITY VERIFY.** SIMPLIFY edits, and fix rounds edit. Re-running tests is not enough: a fix that alters a return contract regresses exactly the callers recorded as having no test.
 - **Multi-phase plans:** re-run `plan-review` on the remaining tasks at each phase boundary. Tasks planned against a codebase that no longer exists drift, and a drifted task's gate usually still passes.
 
 ### Review Findings Are Mandatory Fixes
@@ -74,7 +74,7 @@
 
 ## Plans
 
-**Every code change gets a written plan, including one-line fixes.** It records what was considered, and BLAST-RADIUS VERIFY consumes its Affected Callers section.
+**Every code change gets a written plan, including one-line fixes.** It records what was considered, and BLAST-RADIUS & CAPABILITY VERIFY consumes its Affected Callers section.
 
 - **Never commit a plan.** Add its path to `.git/info/exclude` if it is not ignored already.
 - **Sections:** Goal · **Product & Design Sources** (Point-of-View Briefs in `docs/point-of-view/*.md` & `~/.claude/point-of-view/*.md`, PRDs/designs, linked tickets) · **Acceptance Criteria & Success Metrics** (Capability Verification Matrix) · **Affected Callers** · Approach · step-by-step TDD tasks with exact file paths · Risks · Rollback · Out of scope. Every Acceptance Criterion names its `Non-Mock Production Call Path (file:Symbol)`, `Allowed Mock Boundary (External I/O Only)`, `Verification Proof (Real Path + Fault Case)`, and measurable target, plus explicit Production Reachability / Dead-Wiring checks on integration plans. Always present the proposed plan to the user in chat and wait for approval before starting Phase 4 (unless the user explicitly requested autonomous execution).

@@ -189,7 +189,7 @@ skills:
   short: Shortcut alias for /start to launch the 12-phase engineering workflow.
   long: Identical to /start—runs the full 12-phase engineering lifecycle (Shape -> UI Design -> Trace
     -> Plan -> Plan Review -> TDD Implement -> Test -> Lint -> Simplify -> Code Review -> Blast-Radius
-    Verify -> Commit & Handoff).
+    & Capability Verify -> Commit & Handoff).
   starter_prompt: /begin Refactor the billing webhook handler to be idempotent
 - name: lifecycle
   category: Core Workflow

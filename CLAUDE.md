@@ -72,7 +72,7 @@
 - Only proceed after explicit reviewer approval
 - **Plan tasks give signatures, test cases and gates, not full function bodies.** Code is written once, during IMPLEMENT, where the tests and CODE REVIEW check it. Write literal code in a plan only where the text itself is the decision: a regex, a config or lint rule, a migration, a data format
 - **A plan review (`plan-review`) reads; it never builds the plan.** It checks premises, callers and design against the source files strictly read-only (zero spikes, zero builds or test runs). Measured: a review that built and spiked a plan end to end cost ~161k tokens and found two issues the build's first gate would have shown within a minute
-- **Any phase that mutates code re-opens BLAST-RADIUS VERIFY.** SIMPLIFY edits, and review fix-cycles edit. Re-running tests is not enough — a fix that alters a return contract regresses exactly the callers IMPACT ANALYSIS recorded as having no test. Re-walk the caller list before COMMIT
+- **Any phase that mutates code re-opens BLAST-RADIUS & CAPABILITY VERIFY.** SIMPLIFY edits, and review fix-cycles edit. Re-running tests is not enough — a fix that alters a return contract regresses exactly the callers IMPACT ANALYSIS recorded as having no test. Re-walk the caller list before COMMIT
 
 ### System Thinking: Trace Before You Touch (Mandatory)
 
@@ -88,9 +88,9 @@ Before modifying any function, method, type, endpoint, or schema, reconstruct it
 
 Use graph tools first for **existence and shape**, grep second for **reachability**. Conclusions rest on files actually read.
 
-**A graph proves a symbol exists; it never proves nothing calls one.** A zero-caller result is a prompt to grep for the invisible edges above, not a conclusion — and an Impact Analysis built on one is short by exactly the callers BLAST-RADIUS VERIFY was meant to walk.
+**A graph proves a symbol exists; it never proves nothing calls one.** A zero-caller result is a prompt to grep for the invisible edges above, not a conclusion — and an Impact Analysis built on one is short by exactly the callers BLAST-RADIUS & CAPABILITY VERIFY was meant to walk.
 
-**The bar:** "I read the function and it looks fine" is not an impact analysis. If you cannot name every caller and say what each expects, IMPACT ANALYSIS is not done — and BLAST-RADIUS VERIFY has nothing to walk, so a caller you missed is a caller nothing checks.
+**The bar:** "I read the function and it looks fine" is not an impact analysis. If you cannot name every caller and say what each expects, IMPACT ANALYSIS is not done — and BLAST-RADIUS & CAPABILITY VERIFY has nothing to walk, so a caller you missed is a caller nothing checks.
 
 ### Pre-Work: Read the Repo's Written Conventions
 
