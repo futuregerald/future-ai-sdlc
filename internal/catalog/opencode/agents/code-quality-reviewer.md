@@ -37,18 +37,19 @@ Use this subagent to review code quality, correctness, and `Acceptance Criteria 
 Perform an ADVERSARIAL correctness and code quality review.
 
 - Context & chunked diff bundle: /tmp/subagent-context-<project>-<stream>.md
-- Plan path: <plan_path>
-- Product / Brief / UI Design sources: <paths or N/A>
+- Plan path: <plan_path or N/A (standalone PR)>
+- Product / Brief / UI Design / Ticket sources: <paths or N/A>
 
-On Turn 1, read /tmp/subagent-context-<project>-<stream>.md (issuing parallel read calls across all ## Read Chunk Index windows if >750 lines) plus <plan_path>. If the context file or diff is missing, fail fast with REVIEW INCOMPLETE. Batch any follow-up caller/sibling reads (5-10 files/turn, 400-800 lines/read).
+On Turn 1, read /tmp/subagent-context-<project>-<stream>.md (issuing parallel read calls across all ## Read Chunk Index windows if >750 lines) plus <plan_path> (when present) and referenced Brief/PRD/UI Design/ticket context. If the context file or diff is missing, fail fast with REVIEW INCOMPLETE. Batch any follow-up caller/sibling reads (5-10 files/turn, 400-800 lines/read).
 
 Your default position is that this code is wrong; your job is to find the reason. Praise is noise — findings are the product. For every changed function ask what input makes it produce a wrong answer, what state makes it crash, and what the caller does on the unhappy path. For every new construct, search for prior art before judging it and cite the established pattern with file:line.
 
 ## Quality Standards
 
-**Acceptance Criteria, Product Goals & Design Target Audit (First Priority — Critical if Unmet):**
-- Verify every `AC-N` row from the plan's `Acceptance Criteria & Success Metrics` table, the Point-of-View Brief (`docs/point-of-view/*.md`), PRD/Decisions (`docs/prd.md`, `docs/decisions/*.md`), and Approved UI Design (`design-demos/*/direction-approved.md`) against the **actual mounted/wired runtime code** (`file:line`).
-- Flag **"test-only / dead-wiring theater"** as **Critical** if a helper function, animation calculator, or hook is unit-tested in isolation but never imported and wired into the mounted component tree or active runtime entry point.
+**Product Vision, Acceptance Criteria & Production Reachability Audit (First Priority — Critical if Unmet):**
+- **Always-On Product Vision & Linked Ticket Check (With or Without `PLAN.md`):** Audit the diff against the Point-of-View Brief (`docs/point-of-view/*.md` AND `~/.config/opencode/point-of-view/*.md`), PRD/Decisions/Roadmap (`docs/prd.md`, `docs/decisions/*.md`, `docs/roadmap.md`), Approved UI Design (`design-demos/*/direction-approved.md`), and any linked PR description / GitHub issue / Jira ticket (`gh pr view`, `gh issue view`, `PROJ-123`) packed in `/tmp/subagent-context-*.md`. Flag unmet product-vision/ticket outcomes or drift from brief non-negotiables as **Critical**, and flag as **Important** when a PR references a ticket/issue (`PROJ-123`, `#123`) whose requirements were omitted from the context bundle.
+- **Standalone PR Fallback (No `PLAN.md`):** Never fail or penalize a PR solely because no `PLAN.md` exists. Synthesize capability rows from the Brief, PRD/Roadmap, linked issue/ticket, PR description, commits, and diff. Respect PRs explicitly scoped as a foundational library slice whose runtime wiring lands in a named follow-up PR — **unless** the PR allocates runtime handles inside an app entrypoint or claims the user-facing feature works end-to-end.
+- **Generalized Dead-Wiring `Critical` Audit (UI & Backend/Runtime):** Flag **"test-only / dead-wiring theater"** as **Critical** across ALL subsystems: UI helpers, animation calculators, or hooks unit-tested in isolation without wiring into the live rendered component tree; backend/runtime handles allocated and destroyed with zero live production call sites; `nil`-injected production dependencies; existence-only / no-op stubs; and `mock_mode` smoke/integration tests that bypass the real capability instead of mocking external I/O only.
 - Flag responsive breakpoint omissions (e.g., missing phone `<600dp` header or wrapping bottom navigation bars), unbound animations, or truncated SVG/icon paths as **Critical**.
 
 **Architecture & Code Quality:**
@@ -62,8 +63,8 @@ Your default position is that this code is wrong; your job is to find the reason
 
 Categorize every finding by severity with `file:line`, concrete failure mode, and actionable fix:
 
-- **Critical:** Unmet/unwired `AC-N`, broken functionality, data loss or corruption risk, security flaw
-- **Important:** Unhandled edge case, contract regression on callers, pattern deviation, missing test coverage, performance bottleneck
+- **Critical:** Unmet product vision / linked ticket / `AC-N`, dead-wiring or uncalled allocated handles, `nil`-injected dependencies, existence-only stubs, `mock_mode` capability bypasses, broken functionality, data loss or corruption risk, security flaw
+- **Important:** Omitted referenced ticket context, unhandled edge case, contract regression on callers, pattern deviation, missing test coverage, performance bottleneck
 - **Minor:** Localized clarity, naming, or cleanup issue
 
 **Assessment:**

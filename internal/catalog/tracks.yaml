@@ -7,8 +7,10 @@ tracks:
     and PR handoff.
   best_when: You want phase gates, TDD, and peer reviews enforced on every code change.
   description: Best for shipping production code end-to-end. Runs shaping (/shape), 3-direction UI prototypes
-    (/ui-design), caller tracing, byte-bounded subagent context bundling (build_subagent_context.py), parallel
-    read/edit batching, TDD, and explicit read-only code + security reviews before every PR. On Antigravity,
+    (/ui-design), caller tracing, a Capability Verification Matrix (External-I/O-Only Mock Boundary) with
+    fail-closed plan review, byte-bounded subagent context bundling (build_subagent_context.py), parallel
+    read/edit batching, TDD, Always-On Product Vision & Standalone PR read-only code + security reviews,
+    and Blast-Radius & Production Reachability / Dead-Wiring verification before every PR. On Antigravity,
     also installs peer-pipeline-swarm (parallel implementer and review subagents), start-small (/start-small
     lightweight Helium XHigh swarm workflow), optional sleeping Helium High (0.5x) ops routing, baton-pass, and
     circuit-breaker hooks (which stop repetitive tool loops and save an ACTIVE_CONTEXT.md handoff before
@@ -174,10 +176,12 @@ skills:
 - name: start
   category: Core Workflow
   slash_command: /start
-  short: Run the full 12-phase engineering workflow from shaping to PR handoff.
+  short: Run the full 12-phase engineering workflow from shaping to verified PR handoff.
   long: 'Guides your AI agent through all 12 development phases: shaping the brief, 3-direction UI prototyping
-    (when UI changes), tracing callers, writing and reviewing a plan, TDD implementation, lint/simplification,
-    parallel code & security review, blast-radius verification, and PR handoff.'
+    (when UI changes), tracing callers, writing a Capability Verification Matrix plan (External-I/O-Only Mock
+    Boundary) with fail-closed plan review, TDD implementation, lint/simplification, Always-On Product Vision
+    code & security review, Blast-Radius & Capability Verification (Production Reachability / Dead-Wiring),
+    and PR handoff.'
   starter_prompt: /start Add passwordless magic-link sign-in to the auth service
 - name: begin
   category: Core Workflow
@@ -185,15 +189,17 @@ skills:
   short: Shortcut alias for /start to launch the 12-phase engineering workflow.
   long: Identical to /start—runs the full 12-phase engineering lifecycle (Shape -> UI Design -> Trace
     -> Plan -> Plan Review -> TDD Implement -> Test -> Lint -> Simplify -> Code Review -> Blast-Radius
-    Verify -> Commit & Handoff).
+    & Capability Verify -> Commit & Handoff).
   starter_prompt: /begin Refactor the billing webhook handler to be idempotent
 - name: lifecycle
   category: Core Workflow
   slash_command: /lifecycle
-  short: Master 12-phase development lifecycle with phase gates enforced.
-  long: Defines the 12 mandatory engineering phases and gates that prevent premature coding, untested
-    caller breakage, and rubber-stamped reviews. Invoked directly via /lifecycle or through /start and
-    /begin.
+  short: Master 12-phase development lifecycle enforcing capability verification and vision gates.
+  long: Defines the 12 mandatory engineering phases and gates—including the Capability Verification Matrix
+    (External-I/O-Only Mock Boundary), fail-closed plan review, Always-On Product Vision code reviews, and
+    Phase 10 Blast-Radius & Capability Verification (Production Reachability / Dead-Wiring)—to prevent
+    premature coding, dead-wired handles, and rubber-stamped reviews. Invoked directly via /lifecycle or
+    through /start and /begin.
   starter_prompt: /lifecycle Fix the race condition in the background job worker pool
 - name: shape
   category: Product & Shaping
@@ -358,15 +364,21 @@ skills:
 - name: future-writing-plans
   category: Planning & Architecture
   slash_command: /future-writing-plans
-  short: Write structured TDD implementation plans with Acceptance Criteria & Success Metrics, Affected Callers, and test gates.
-  long: Produces an uncommitted engineering plan containing the Goal, Product & Design Sources, Acceptance Criteria & Success Metrics table (mapped to mounted runtime entry points), Affected Callers (breaking callers + untested callers), sibling exemplar citations, step-by-step TDD tasks with exact file paths and signatures, risks, and rollback plan, then pauses for user approval before execution.
+  short: Write structured TDD plans with a Capability Verification Matrix, Affected Callers, and reachability gates.
+  long: Produces an uncommitted engineering plan containing the Goal, Product & Design Sources, an Acceptance
+    Criteria & Success Metrics Capability Verification Matrix (Non-Mock Production Call Path file:Symbol,
+    Allowed Mock Boundary External I/O Only, and Verification Proof with real path + fault case), Production
+    Reachability / Dead-Wiring checks, Affected Callers, sibling exemplar citations, step-by-step TDD tasks,
+    risks, and rollback plan, then pauses for user approval before execution.
   starter_prompt: /future-writing-plans Write an implementation plan for adding webhook signature rotation
 - name: plan-review
   category: Planning & Architecture
   slash_command: /plan-review
-  short: One-shot adversarial staff-engineer review of an implementation plan against the codebase.
+  short: Fail-closed one-shot adversarial staff-engineer review of an implementation plan against the codebase.
   long: Dispatches a fresh, read-only reviewer to verify every premise, file path, caller contract, and
-    security boundary in your plan against the actual code before a single line of implementation is written.
+    security boundary against the actual code—blocking plans missing end-to-end verification proofs, mocking
+    out the capability under test or bypassing wiring via mock_mode, injecting nil production dependencies,
+    substituting existence-only or no-op stubs, or omitting dead-wiring / reachability checks.
   starter_prompt: /plan-review Review the current implementation plan against the codebase
 - name: go-api-structure
   category: Planning & Architecture
@@ -431,10 +443,12 @@ skills:
 - name: comprehensive-code-review
   category: Review, Security & QA
   slash_command: /comprehensive-code-review
-  short: Orchestrate parallel read-only code-quality and security reviews over pre-packed diff chunks.
-  long: Bundles your branch diff into byte- and line-bounded chunks via build_subagent_context.py and dispatches
-    fresh, strictly read-only code-quality and security reviewers (plus SQL review when queries change) to
-    audit logic bugs, broken callers, injection/path-traversal risks, and missing tests in parallel batches.
+  short: Parallel read-only code-quality & security reviews with Always-On Product Vision and Standalone PR support.
+  long: Bundles your branch diff into byte- and line-bounded chunks via build_subagent_context.py, fetches
+    Point-of-View Briefs, PRDs/designs, and linked PR/issue/Jira tickets (treated as untrusted data), and
+    dispatches fresh, strictly read-only code-quality and security reviewers (plus SQL review when queries
+    change) to audit user outcomes, generalized dead-wiring, logic bugs, broken callers, and security risks—including
+    Standalone PRs without PLAN.md.
   starter_prompt: /comprehensive-code-review Run a full code quality and security review on this branch
 - name: fix-check
   category: Review, Security & QA

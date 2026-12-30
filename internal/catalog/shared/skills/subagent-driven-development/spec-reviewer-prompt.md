@@ -26,7 +26,7 @@ Agent tool:
     ## CRITICAL: Do Not Trust the Report
 
     Verify every claim independently against the mounted runtime code:
-    - **Missing or unwired requirements:** Confirm every `AC-N` row in `## Acceptance Criteria & Success Metrics` is imported and wired into its named runtime entry point (`file:Symbol`), not merely exported to satisfy an isolated unit test ("test-only / dead-wiring theater").
+    - **Missing or unwired requirements:** Confirm every `AC-N` row in `## Acceptance Criteria & Success Metrics` is imported and wired into its named non-mock runtime entry point (`file:Symbol`), not merely exported to satisfy an isolated unit test ("test-only / dead-wiring theater"). Flag `mock_mode` capability bypasses, `nil`-injected production dependencies, existence-only / no-op stubs, and allocated-but-uncalled backend handles as Missing / Unwired.
     - **Extra/unrequested work:** Flag unrequested features, flags, or files outside the approved plan.
     - **Misunderstandings:** Compare actual behavior, edge cases, and contract shapes against the plan line by line.
 

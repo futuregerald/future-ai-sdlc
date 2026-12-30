@@ -11,9 +11,11 @@ Use this template for the consolidated report in Phase 4.
 
 ## Acceptance Criteria & Design Target Audit
 
-| ID | Requirement / Target (Plan / Brief / Design) | Status | Mounted Runtime Evidence (`file:line`) |
-|----|----------------------------------------------|--------|----------------------------------------|
+| ID | Requirement / Target (Plan / Brief / Design / Ticket) | Status | Non-Mock Runtime Evidence & Proof (`file:line`) |
+|----|-------------------------------------------------------|--------|-------------------------------------------------|
 | AC-1 | {Required runtime behavior & success metric} | {PASS | FAIL} | `path/to/mounted_file:line` |
+
+*(For standalone PRs without `PLAN.md`, populate synthesized capability rows from the Point-of-View Brief, PRD/Roadmap, linked issue/ticket, PR description, and diff.)*
 
 ## CRITICAL ({count})
 ### 1. [Short title]

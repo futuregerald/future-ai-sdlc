@@ -52,7 +52,8 @@ Agent tool:
 ```
 
 That is the entire prompt. The agent carries its own methodology — do not restate it. That
-includes its cost and batching rules:
+includes its fail-closed capability gate, cost, and batching rules:
+- Its fail-closed `Blocking` (`CRITICAL`) gate rejects any plan that lacks a concrete end-to-end verification proof per promised capability, mocks out the capability under test or bypasses real production wiring via `mock_mode`, passes `nil`-injected production dependencies, substitutes existence-only / no-op stubs, or omits a Production Reachability / Dead-Wiring check on integration plans.
 - It reviews strictly by reading the plan, product/brief/design sources, and cited code files (**zero spikes, zero builds or test runs**), so a plan that contains full function bodies is already too expensive to review (see `future-writing-plans`).
 - On Turn 1 it reads the plan file (and any linked Point-of-View Brief, PRD, or Approved UI Design docs) in parallel, then batches code/caller verification reads (`5–10` files per turn, `400–800` lines per read, zero 1-file-per-turn micro-slices). If a pre-built `/tmp/subagent-context-<project>-<stream>.md` bundle is supplied and exceeds `750` lines, it reads all `## Read Chunk Index` windows in parallel on Turn 1.
 

@@ -657,3 +657,36 @@ func TestExecutePlan_ClaudeGlobalInstallsPrismMemoryHook0755(t *testing.T) {
 		t.Errorf("expected prism_memory_hook.py executable (0755), got mode %o", info.Mode().Perm())
 	}
 }
+
+func TestAdaptMarkdownForHarness_UpdatedSkillsBriefPaths(t *testing.T) {
+	skillPaths := []string{
+		"shared/skills/future-writing-plans/SKILL.md",
+		"shared/skills/comprehensive-code-review/SKILL.md",
+		"shared/skills/comprehensive-code-review/references/correctness-prompt.md",
+	}
+	for _, p := range skillPaths {
+		raw, err := catalog.FS.ReadFile(p)
+		if err != nil {
+			t.Fatalf("reading %s from catalog.FS: %v", p, err)
+		}
+		if !strings.Contains(string(raw), "~/.claude/point-of-view") {
+			t.Fatalf("expected %s to contain ~/.claude/point-of-view before adaptation", p)
+		}
+
+		zedOut := string(AdaptMarkdownForHarness(raw, HarnessZed, false))
+		if !strings.Contains(zedOut, "~/.agents/point-of-view") {
+			t.Errorf("AdaptMarkdownForHarness(%s, zed) missing ~/.agents/point-of-view", p)
+		}
+		if strings.Contains(zedOut, "~/.claude/") {
+			t.Errorf("AdaptMarkdownForHarness(%s, zed) left behind ~/.claude/ path", p)
+		}
+
+		ocOut := string(AdaptMarkdownForHarness(raw, HarnessOpenCode, false))
+		if !strings.Contains(ocOut, "~/.config/opencode/point-of-view") {
+			t.Errorf("AdaptMarkdownForHarness(%s, opencode) missing ~/.config/opencode/point-of-view", p)
+		}
+		if strings.Contains(ocOut, "~/.claude/") {
+			t.Errorf("AdaptMarkdownForHarness(%s, opencode) left behind ~/.claude/ path", p)
+		}
+	}
+}

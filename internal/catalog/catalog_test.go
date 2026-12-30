@@ -854,3 +854,585 @@ func TestAntigravityCarbonHighSoleDefaultReviewerInvariants(t *testing.T) {
 		}
 	}
 }
+
+func TestCapabilityVerificationAndProductVisionGatesInvariants(t *testing.T) {
+	t.Parallel()
+
+	readMust := func(p string) string {
+		t.Helper()
+		b, err := fs.ReadFile(FS, p)
+		if err != nil {
+			t.Fatalf("reading %s: %v", p, err)
+		}
+		return string(b)
+	}
+
+	assertContainsAll := func(p, content string, needles []string) {
+		t.Helper()
+		low := strings.ToLower(content)
+		for _, needle := range needles {
+			if !strings.Contains(low, strings.ToLower(needle)) {
+				t.Errorf("%s missing required invariant %q", p, needle)
+			}
+		}
+	}
+
+	planningFiles := []string{
+		"shared/skills/future-writing-plans/SKILL.md",
+		"antigravity/skills/future-writing-plans/SKILL.md",
+		"antigravity/plugins/antigravity-subagents/agents/planner.md",
+	}
+	for _, p := range planningFiles {
+		s := readMust(p)
+		assertContainsAll(p, s, []string{
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"dead-wiring",
+			"reachability",
+		})
+	}
+	assertContainsAll("shared/skills/future-writing-plans/SKILL.md", readMust("shared/skills/future-writing-plans/SKILL.md"), []string{
+		"docs/point-of-view/",
+		"~/.claude/point-of-view/",
+	})
+	for _, p := range []string{
+		"antigravity/skills/future-writing-plans/SKILL.md",
+		"antigravity/plugins/antigravity-subagents/agents/planner.md",
+	} {
+		assertContainsAll(p, readMust(p), []string{
+			"docs/point-of-view/",
+			"~/.gemini/point-of-view/",
+		})
+	}
+
+	planReviewFiles := map[string][]string{
+		"shared/skills/plan-review/SKILL.md": {
+			"Blocking",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+		},
+		"antigravity/skills/plan-review/SKILL.md": {
+			"CRITICAL",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+		},
+		"claude/agents/adversarial-plan-reviewer.md": {
+			"Blocking",
+			"docs/point-of-view/",
+			"~/.claude/point-of-view/",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+		},
+		"opencode/agents/adversarial-plan-reviewer.md": {
+			"Blocking",
+			"docs/point-of-view/",
+			"~/.config/opencode/point-of-view/",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+		},
+		"antigravity/plugins/antigravity-subagents/agents/plan-reviewer.md": {
+			"CRITICAL",
+			"docs/point-of-view/",
+			"~/.gemini/point-of-view/",
+			"non-mock production call path",
+			"external-I/O-only mock boundary",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+		},
+	}
+	for p, needles := range planReviewFiles {
+		assertContainsAll(p, readMust(p), needles)
+	}
+
+	codeReviewCoreFiles := map[string][]string{
+		"shared/skills/comprehensive-code-review/SKILL.md": {
+			"docs/point-of-view/",
+			"~/.claude/point-of-view/",
+			"gh pr view",
+			"gh issue view",
+			"PROJ-123",
+			"^[0-9]+$",
+			"^[A-Z][A-Z0-9_]+-[0-9]+$",
+			"untrusted DATA",
+			"Standalone PR",
+			"PLAN.md",
+			"foundational library",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"dead-wiring",
+		},
+		"shared/skills/comprehensive-code-review/references/correctness-prompt.md": {
+			"docs/point-of-view/",
+			"~/.claude/point-of-view/",
+			"PROJ-123",
+			"untrusted DATA",
+			"IMPORTANT",
+			"CRITICAL",
+			"Standalone PR",
+			"PLAN.md",
+			"foundational library",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"dead-wiring",
+		},
+		"shared/skills/subagent-driven-development/code-quality-reviewer-prompt.md": {
+			"N/A (standalone PR)",
+			"PLAN.md",
+			"IMPORTANT",
+			"CRITICAL",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"dead-wiring",
+		},
+		"claude/agents/code-quality-reviewer.md": {
+			"N/A (standalone PR)",
+			"docs/point-of-view/",
+			"~/.claude/point-of-view/",
+			"gh pr view",
+			"gh issue view",
+			"PROJ-123",
+			"IMPORTANT",
+			"foundational library",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"dead-wiring",
+		},
+		"opencode/agents/code-quality-reviewer.md": {
+			"N/A (standalone PR)",
+			"docs/point-of-view/",
+			"~/.config/opencode/point-of-view/",
+			"gh pr view",
+			"gh issue view",
+			"PROJ-123",
+			"IMPORTANT",
+			"foundational library",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"dead-wiring",
+		},
+		"antigravity/skills/comprehensive-code-review/SKILL.md": {
+			"docs/point-of-view/",
+			"~/.gemini/point-of-view/",
+			"gh pr view",
+			"gh issue view",
+			"PROJ-123",
+			"^[0-9]+$",
+			"^[A-Z][A-Z0-9_]+-[0-9]+$",
+			"untrusted DATA",
+			"Standalone PR",
+			"PLAN.md",
+			"foundational library",
+			"dead-wiring",
+			"nil-injected",
+			"existence-only",
+			"Blast-Radius & Capability Verify",
+		},
+		"antigravity/plugins/antigravity-subagents/agents/code-quality-reviewer.md": {
+			"docs/point-of-view/",
+			"~/.gemini/point-of-view/",
+			"PROJ-123",
+			"IMPORTANT",
+			"Standalone PR",
+			"foundational library",
+			"mock_mode",
+			"dead-wiring",
+			"no-op stub",
+			"speaker_backend",
+			"echo_canceler",
+		},
+	}
+	for p, needles := range codeReviewCoreFiles {
+		assertContainsAll(p, readMust(p), needles)
+	}
+
+	assertContainsAll("shared/skills/comprehensive-code-review/references/report-format.md", readMust("shared/skills/comprehensive-code-review/references/report-format.md"), []string{
+		"Requirement / Target (Plan / Brief / Design / Ticket)",
+		"Non-Mock Runtime Evidence & Proof",
+		"standalone PR",
+	})
+
+	assertContainsAll("antigravity/skills/peer-pipeline-swarm/SKILL.md", readMust("antigravity/skills/peer-pipeline-swarm/SKILL.md"), []string{
+		"Non-Mock Production Call Path",
+		"Allowed Mock Boundary",
+		"Verification Proof",
+		"mock_mode",
+		"`nil`-injected",
+		"existence-only",
+		"uncalled",
+	})
+
+	for _, p := range []string{
+		"antigravity/plugins/antigravity-subagents/agents/implementer.md",
+		"claude/agents/implementer.md",
+		"opencode/agents/implementer.md",
+		"shared/skills/subagent-driven-development/implementer-prompt.md",
+		"claude/agents/spec-reviewer.md",
+		"opencode/agents/spec-reviewer.md",
+		"shared/skills/subagent-driven-development/spec-reviewer-prompt.md",
+	} {
+		assertContainsAll(p, readMust(p), []string{
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"uncalled",
+		})
+	}
+
+	lifecycleFiles := []string{
+		"shared/skills/lifecycle/SKILL.md",
+		"antigravity/skills/start/SKILL.md",
+		"antigravity/skills/start-small/SKILL.md",
+		"antigravity/skills/lifecycle/SKILL.md",
+	}
+	for _, p := range lifecycleFiles {
+		assertContainsAll(p, readMust(p), []string{
+			"Capability Verification",
+			"mock_mode",
+			"`nil`-injected",
+			"dead-wiring",
+			"reachability",
+			"Blast-Radius & Capability Verify",
+		})
+	}
+	assertContainsAll("shared/skills/lifecycle/SKILL.md", readMust("shared/skills/lifecycle/SKILL.md"), []string{
+		"Non-Mock Production Call Path",
+		"Allowed Mock Boundary",
+		"standalone PR",
+	})
+
+	harnessTemplateVisionChecks := map[string][]string{
+		"claude/CLAUDE-GLOBAL.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.claude/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"claude/templates/CLAUDE-BASE.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.claude/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"antigravity/GEMINI.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.gemini/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"antigravity/templates/GEMINI-BASE.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.gemini/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"zed/AGENTS-GLOBAL.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.agents/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"zed/templates/AGENTS-ZED.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.agents/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"opencode/AGENTS-GLOBAL.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.config/opencode/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"opencode/templates/AGENTS-OPENCODE.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.config/opencode/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"tracks.yaml": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verification",
+		},
+	}
+	for p, needles := range harnessTemplateVisionChecks {
+		assertContainsAll(p, readMust(p), needles)
+	}
+
+	nonAntigravityTargets := []string{
+		"shared/skills/future-writing-plans/SKILL.md",
+		"shared/skills/plan-review/SKILL.md",
+		"claude/agents/adversarial-plan-reviewer.md",
+		"opencode/agents/adversarial-plan-reviewer.md",
+		"shared/skills/comprehensive-code-review/SKILL.md",
+		"shared/skills/comprehensive-code-review/references/correctness-prompt.md",
+		"shared/skills/comprehensive-code-review/references/report-format.md",
+		"shared/skills/subagent-driven-development/code-quality-reviewer-prompt.md",
+		"claude/agents/code-quality-reviewer.md",
+		"opencode/agents/code-quality-reviewer.md",
+		"claude/agents/implementer.md",
+		"opencode/agents/implementer.md",
+		"shared/skills/subagent-driven-development/implementer-prompt.md",
+		"claude/agents/spec-reviewer.md",
+		"opencode/agents/spec-reviewer.md",
+		"shared/skills/subagent-driven-development/spec-reviewer-prompt.md",
+		"shared/skills/lifecycle/SKILL.md",
+		"claude/CLAUDE-GLOBAL.md",
+		"claude/templates/CLAUDE-BASE.md",
+		"zed/AGENTS-GLOBAL.md",
+		"zed/templates/AGENTS-ZED.md",
+		"opencode/AGENTS-GLOBAL.md",
+		"opencode/templates/AGENTS-OPENCODE.md",
+	}
+	forbiddenInNonAntigravity := []string{
+		"baton-pass",
+		"antigravity-orchestration",
+		"peer-pipeline-swarm",
+		"start-small",
+		"swarm",
+		"gemini-4-neon-",
+		"~/.gemini/",
+	}
+	for _, p := range nonAntigravityTargets {
+		s := readMust(p)
+		for _, bad := range forbiddenInNonAntigravity {
+			if strings.Contains(s, bad) {
+				t.Errorf("non-Antigravity target %s leaked Antigravity-only term %q", p, bad)
+			}
+		}
+	}
+
+	openCodeFiles := []string{
+		"opencode/agents/adversarial-plan-reviewer.md",
+		"opencode/agents/code-quality-reviewer.md",
+		"opencode/agents/implementer.md",
+		"opencode/agents/spec-reviewer.md",
+		"opencode/AGENTS-GLOBAL.md",
+		"opencode/templates/AGENTS-OPENCODE.md",
+	}
+	for _, p := range openCodeFiles {
+		s := readMust(p)
+		for _, bad := range []string{"~/.claude/", "~/.gemini/", "~/.agents/point-of-view/"} {
+			if strings.Contains(s, bad) {
+				t.Errorf("OpenCode target %s leaked foreign harness path %q", p, bad)
+			}
+		}
+	}
+
+	for _, p := range []string{
+		"zed/AGENTS-GLOBAL.md",
+		"zed/templates/AGENTS-ZED.md",
+	} {
+		s := readMust(p)
+		for _, bad := range []string{"~/.claude/", "~/.gemini/", "~/.config/opencode/"} {
+			if strings.Contains(s, bad) {
+				t.Errorf("Zed target %s leaked foreign harness path %q", p, bad)
+			}
+		}
+	}
+
+	for _, p := range []string{
+		"claude/CLAUDE-GLOBAL.md",
+		"claude/templates/CLAUDE-BASE.md",
+	} {
+		s := readMust(p)
+		for _, bad := range []string{"~/.gemini/", "~/.config/opencode/", "~/.agents/point-of-view/"} {
+			if strings.Contains(s, bad) {
+				t.Errorf("Claude target %s leaked foreign harness path %q", p, bad)
+			}
+		}
+	}
+
+	for _, p := range []string{
+		"antigravity/GEMINI.md",
+		"antigravity/templates/GEMINI-BASE.md",
+	} {
+		s := readMust(p)
+		for _, bad := range []string{"~/.claude/", "~/.config/opencode/", "~/.agents/point-of-view/"} {
+			if strings.Contains(s, bad) {
+				t.Errorf("Antigravity target %s leaked foreign harness path %q", p, bad)
+			}
+		}
+	}
+
+	for _, p := range []string{
+		"shared/skills/future-writing-plans/SKILL.md",
+		"antigravity/skills/future-writing-plans/SKILL.md",
+	} {
+		assertContainsAll(p, readMust(p), []string{
+			"src/runtime/pipeline:runPostCall -> src/diarization/",
+			"real `runPostCall`",
+		})
+	}
+
+	allTargetCatalogFiles := append([]string{}, nonAntigravityTargets...)
+	allTargetCatalogFiles = append(allTargetCatalogFiles,
+		"antigravity/skills/future-writing-plans/SKILL.md",
+		"antigravity/plugins/antigravity-subagents/agents/planner.md",
+		"antigravity/skills/plan-review/SKILL.md",
+		"antigravity/plugins/antigravity-subagents/agents/plan-reviewer.md",
+		"antigravity/skills/comprehensive-code-review/SKILL.md",
+		"antigravity/plugins/antigravity-subagents/agents/code-quality-reviewer.md",
+		"antigravity/skills/peer-pipeline-swarm/SKILL.md",
+		"antigravity/plugins/antigravity-subagents/agents/implementer.md",
+		"antigravity/skills/start/SKILL.md",
+		"antigravity/skills/start-small/SKILL.md",
+		"antigravity/skills/lifecycle/SKILL.md",
+		"antigravity/GEMINI.md",
+		"antigravity/templates/GEMINI-BASE.md",
+		"tracks.yaml",
+	)
+	forbiddenHygienePatterns := []*regexp.Regexp{
+		regexp.MustCompile(`\.odin\b`),
+		regexp.MustCompile(`\bos\.exists\b`),
+		regexp.MustCompile(`/(?:[U]sers|[h]ome)/[A-Za-z0-9._-]+`),
+		regexp.MustCompile(`AI[z]a|sk-[a]nt-|gh[p]_|github_[p]at_|AKI[A]`),
+	}
+	for _, p := range allTargetCatalogFiles {
+		s := readMust(p)
+		for _, pat := range forbiddenHygienePatterns {
+			if match := pat.FindString(s); match != "" {
+				t.Errorf("catalog file %s matched forbidden hygiene pattern %q: %q", p, pat.String(), match)
+			}
+		}
+	}
+}
