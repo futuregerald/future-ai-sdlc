@@ -95,7 +95,7 @@ func TestHomeTopNav80ColsAndExportImportEntries(t *testing.T) {
 	lines := strings.Split(view, "\n")
 	navIdx := -1
 	for i, line := range lines {
-		if strings.Contains(line, "sdlc v5.0") {
+		if strings.Contains(line, "sdlc v5.1") {
 			navIdx = i
 			break
 		}
