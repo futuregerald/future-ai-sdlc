@@ -1,5 +1,5 @@
 BINARY_NAME=sdlc
-VERSION=5.0.0
+VERSION=5.1.0
 
 PYTEST_DIRS=\
 	internal/catalog/shared/skills/editor-pass/scripts \

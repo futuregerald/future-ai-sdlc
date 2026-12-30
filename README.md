@@ -1,4 +1,4 @@
-# `sdlc` (v5.0)
+# `sdlc` (v5.1)
 
 [![Test](https://github.com/futuregerald/future-ai-sdlc/actions/workflows/test.yaml/badge.svg)](https://github.com/futuregerald/future-ai-sdlc/actions/workflows/test.yaml)
 [![Latest Release](https://img.shields.io/github/v/release/futuregerald/future-ai-sdlc)](https://github.com/futuregerald/future-ai-sdlc/releases/latest)
@@ -16,15 +16,14 @@
 
 ---
 
-## What's New in v5.0
+## What's New in v5.1
 
-- **Rename to `future-ai-sdlc` / `sdlc`:** New repository and CLI name with automatic legacy compatibility for `~/.config/skill-installer` state directories (deferred on read-only and `--dry-run` commands), `.skill-installer.yaml`, and `SKILL_INSTALLER_*` environment variables.
-- **Encrypted setup sync (`sdlc export` / `sdlc import`):** Move Antigravity, Claude Code, Prism MCP, and custom flow setups between machines in password-encrypted `.sdlc-sync` bundles (Argon2id + chunked streaming AES-256-GCM) with interactive TUI wizards and `overwrite` / `merge` / `skip` conflict modes.
-- **Prism MCP `portable` / `full` modes:** Export selected projects across Prism tables safely in `portable` mode (default), or capture a WAL-consistent single-file SQLite snapshot with `--prism-mode full`.
-- **Declarative YAML flows:** Extend sync bundles with custom flow definitions in `~/.config/sdlc/flows/*.yaml`, restored strictly as inert data with no auto-executed hooks.
-- **Opt-in `portable-history` Markdown transcripts:** Export project-filtered chat transcripts as clean Markdown + `INDEX.md` (restored `0600` to `~/.config/sdlc/history/`) without copying raw harness internals.
+- **3-Tier Risk-Gated Verification Pyramid:** Separates fast Tier 1 (`<15s`) unit/mocked-I/O inner-loop checks, cheap read-only Tier 2 (`<5s`) live contract probes before review, and Tier 3 Phase 10 unmocked live feature verification run once after review fixes merge (with explicit `N/A` skips for pure refactors, utilities, copy edits, and minor styling, plus targeted `fix-check` on Phase 10 catches).
+- **Capability Verification Matrix & Override-Blindness Accounting:** Plans trace every capability to its `Non-Mock Production Call Path` and `Allowed Mock Boundary (External I/O Only)`, and explicitly account for any production invariants blinded by test overrides.
+- **Production Reachability / Dead-Wiring & Live-Entrypoint Porting Gates:** Fail-closed plan and code reviews reject `mock_mode` bypasses, `nil`-injected production dependencies, no-op stubs, uncalled handles, and ports targeting dead upstream registries or superseded forks.
+- **Always-On Product Vision & Standalone PR Reviews:** Adversarial code reviews pre-flight linked briefs, PRDs, and tickets to validate diffs against product goals even on standalone PRs without a `PLAN.md`.
 
-See [Exporting & Importing Encrypted Setups](#exporting--importing-encrypted-setups-sdlc-export--sdlc-import) for the full CLI reference and per-harness matrix.
+See [CHANGELOG.md](CHANGELOG.md) for the full release history (including `v5.0` encrypted setup sync and `v4.0`).
 
 ---
 
