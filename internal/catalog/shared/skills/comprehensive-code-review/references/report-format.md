@@ -11,11 +11,11 @@ Use this template for the consolidated report in Phase 4.
 
 ## Acceptance Criteria & Design Target Audit
 
-| ID | Requirement / Target (Plan / Brief / Design / Ticket) | Status | Non-Mock Runtime Evidence & Proof (`file:line`) |
-|----|-------------------------------------------------------|--------|-------------------------------------------------|
-| AC-1 | {Required runtime behavior & success metric} | {PASS | FAIL} | `path/to/mounted_file:line` |
+| ID | Requirement / Target (Plan / Brief / Design / Ticket) | Status | Non-Mock Runtime Evidence & Proof (`file:line` · Tier 1/2/3 & Override-Blindness) |
+|----|-------------------------------------------------------|--------|-----------------------------------------------------------------------------------|
+| AC-1 | {Required runtime behavior & success metric} | {PASS | FAIL} | `path/to/mounted_file:line` (T1/T2/T3 status or `N/A` skip reason; overrides accounted) |
 
-*(For standalone PRs without `PLAN.md`, populate synthesized capability rows from the Point-of-View Brief, PRD/Roadmap, linked issue/ticket, PR description, and diff.)*
+*(For standalone PRs without `PLAN.md`, populate synthesized capability rows from the Point-of-View Brief, PRD/Roadmap, linked issue/ticket, PR description, and diff. Flag missing Tier 2/3 or override-blind claims as `CRITICAL` only for Tier-3-required categories — never for pure refactors, pure utility helpers, copy/i18n edits, or minor styling tweaks.)*
 
 ## CRITICAL ({count})
 ### 1. [Short title]

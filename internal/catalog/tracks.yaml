@@ -7,10 +7,13 @@ tracks:
     and PR handoff.
   best_when: You want phase gates, TDD, and peer reviews enforced on every code change.
   description: Best for shipping production code end-to-end. Runs shaping (/shape), 3-direction UI prototypes
-    (/ui-design), caller tracing, a Capability Verification Matrix (External-I/O-Only Mock Boundary) with
+    (/ui-design), live-entrypoint caller tracing, a 3-Tier Risk-Gated Verification Pyramid (Tier 1 <15s unit/mocked-I/O,
+    Tier 2 <5s live contract probes, Tier 3 Phase 10 unmocked live feature tests with N/A skips for pure refactors/utilities)
+    and Capability Verification Matrix (External-I/O-Only Mock Boundary + Override-Blindness Accounting) with
     fail-closed plan review, byte-bounded subagent context bundling (build_subagent_context.py), parallel
     read/edit batching, TDD, Always-On Product Vision & Standalone PR read-only code + security reviews,
-    and Blast-Radius & Production Reachability / Dead-Wiring verification before every PR. On Antigravity,
+    and Blast-Radius & Production Reachability / Dead-Wiring verification (plus targeted fix-check on Phase 10
+    Tier 3 catches) before every PR. On Antigravity,
     also installs peer-pipeline-swarm (parallel implementer and review subagents), start-small (/start-small
     lightweight Helium XHigh swarm workflow), optional sleeping Helium High (0.5x) ops routing, baton-pass, and
     circuit-breaker hooks (which stop repetitive tool loops and save an ACTIVE_CONTEXT.md handoff before
@@ -178,10 +181,11 @@ skills:
   slash_command: /start
   short: Run the full 12-phase engineering workflow from shaping to verified PR handoff.
   long: 'Guides your AI agent through all 12 development phases: shaping the brief, 3-direction UI prototyping
-    (when UI changes), tracing callers, writing a Capability Verification Matrix plan (External-I/O-Only Mock
-    Boundary) with fail-closed plan review, TDD implementation, lint/simplification, Always-On Product Vision
-    code & security review, Blast-Radius & Capability Verification (Production Reachability / Dead-Wiring),
-    and PR handoff.'
+    (when UI changes), live-entrypoint caller tracing, writing a 3-Tier Risk-Gated Capability Verification
+    Matrix plan (Tier 1/2/3, External-I/O-Only Mock Boundary, Override-Blindness Accounting) with fail-closed
+    plan review, TDD implementation, lint/simplification, Always-On Product Vision code & security review,
+    Phase 10 Blast-Radius & Capability Verification (Production Reachability / Dead-Wiring + Tier 3 unmocked
+    live checks with fix-check on catches), and PR handoff.'
   starter_prompt: /start Add passwordless magic-link sign-in to the auth service
 - name: begin
   category: Core Workflow
@@ -194,12 +198,15 @@ skills:
 - name: lifecycle
   category: Core Workflow
   slash_command: /lifecycle
-  short: Master 12-phase development lifecycle enforcing capability verification and vision gates.
-  long: Defines the 12 mandatory engineering phases and gates—including the Capability Verification Matrix
-    (External-I/O-Only Mock Boundary), fail-closed plan review, Always-On Product Vision code reviews, and
-    Phase 10 Blast-Radius & Capability Verification (Production Reachability / Dead-Wiring)—to prevent
-    premature coding, dead-wired handles, and rubber-stamped reviews. Invoked directly via /lifecycle or
-    through /start and /begin.
+  short: Master 12-phase development lifecycle enforcing 3-tier capability verification and vision gates.
+  long: Defines the 12 mandatory engineering phases and gates—including Live-Entrypoint & Fork-History
+    Porting, the 3-Tier Risk-Gated Verification Pyramid (Tier 1 <15s unit/mocked-I/O, Tier 2 <5s live contract
+    probes, Tier 3 Phase 10 unmocked live verification with N/A skip for pure refactors/utilities), the
+    Capability Verification Matrix (External-I/O-Only Mock Boundary + Override-Blindness Accounting), fail-closed
+    plan review, Always-On Product Vision code reviews, and Phase 10 Blast-Radius & Capability Verification
+    (Production Reachability / Dead-Wiring + targeted fix-check loop)—to prevent premature coding, dead-wired
+    handles, override-blind claims, and rubber-stamped reviews. Invoked directly via /lifecycle or through
+    /start and /begin.
   starter_prompt: /lifecycle Fix the race condition in the background job worker pool
 - name: shape
   category: Product & Shaping
@@ -364,12 +371,15 @@ skills:
 - name: future-writing-plans
   category: Planning & Architecture
   slash_command: /future-writing-plans
-  short: Write structured TDD plans with a Capability Verification Matrix, Affected Callers, and reachability gates.
+  short: Write structured TDD plans with a 3-Tier Capability Verification Matrix, Override-Blindness, and reachability gates.
   long: Produces an uncommitted engineering plan containing the Goal, Product & Design Sources, an Acceptance
     Criteria & Success Metrics Capability Verification Matrix (Non-Mock Production Call Path file:Symbol,
-    Allowed Mock Boundary External I/O Only, and Verification Proof with real path + fault case), Production
-    Reachability / Dead-Wiring checks, Affected Callers, sibling exemplar citations, step-by-step TDD tasks,
-    risks, and rollback plan, then pauses for user approval before execution.
+    Allowed Mock Boundary External I/O Only, 3-Tier Risk-Gated Verification Proof across Tier 1 <15s / Tier 2
+    <5s live contract probes / Tier 3 Phase 10 unmocked live run with N/A skip for pure refactors/utilities,
+    and Override-Blindness Accounting for mock_mode = true, base_url_override, min_file_size_override, or stub
+    binaries), Live-Entrypoint & Fork-History Porting rules, Production Reachability / Dead-Wiring checks,
+    Affected Callers, sibling exemplar citations, step-by-step TDD tasks, risks, and rollback plan, then pauses
+    for user approval before execution.
   starter_prompt: /future-writing-plans Write an implementation plan for adding webhook signature rotation
 - name: plan-review
   category: Planning & Architecture
@@ -378,7 +388,9 @@ skills:
   long: Dispatches a fresh, read-only reviewer to verify every premise, file path, caller contract, and
     security boundary against the actual code—blocking plans missing end-to-end verification proofs, mocking
     out the capability under test or bypassing wiring via mock_mode, injecting nil production dependencies,
-    substituting existence-only or no-op stubs, or omitting dead-wiring / reachability checks.
+    substituting existence-only or no-op stubs, omitting dead-wiring / reachability checks, bulk-porting
+    dead upstream registries without live UI reachability, or omitting Tier 2/3 verification and Override-Blindness
+    Accounting for Tier-3-required categories (never demanding Tier 3 slow E2E for pure refactors/utilities).
   starter_prompt: /plan-review Review the current implementation plan against the codebase
 - name: go-api-structure
   category: Planning & Architecture
@@ -443,12 +455,13 @@ skills:
 - name: comprehensive-code-review
   category: Review, Security & QA
   slash_command: /comprehensive-code-review
-  short: Parallel read-only code-quality & security reviews with Always-On Product Vision and Standalone PR support.
+  short: Parallel read-only code-quality & security reviews with Always-On Product Vision, Override-Blindness & Standalone PR support.
   long: Bundles your branch diff into byte- and line-bounded chunks via build_subagent_context.py, fetches
     Point-of-View Briefs, PRDs/designs, and linked PR/issue/Jira tickets (treated as untrusted data), and
     dispatches fresh, strictly read-only code-quality and security reviewers (plus SQL review when queries
-    change) to audit user outcomes, generalized dead-wiring, logic bugs, broken callers, and security risks—including
-    Standalone PRs without PLAN.md.
+    change) to audit user outcomes, generalized dead-wiring, Override-Blindness Accounting (risk-gated Tier 2/3
+    enforcement for Tier-3-required categories only), Live-Entrypoint porting, logic bugs, broken callers,
+    and security risks—including Standalone PRs without PLAN.md.
   starter_prompt: /comprehensive-code-review Run a full code quality and security review on this branch
 - name: fix-check
   category: Review, Security & QA
