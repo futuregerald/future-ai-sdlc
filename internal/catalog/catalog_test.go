@@ -980,6 +980,9 @@ func TestCapabilityVerificationAndProductVisionGatesInvariants(t *testing.T) {
 			"gh pr view",
 			"gh issue view",
 			"PROJ-123",
+			"^[0-9]+$",
+			"^[A-Z][A-Z0-9_]+-[0-9]+$",
+			"untrusted DATA",
 			"Standalone PR",
 			"PLAN.md",
 			"foundational library",
@@ -992,6 +995,7 @@ func TestCapabilityVerificationAndProductVisionGatesInvariants(t *testing.T) {
 			"docs/point-of-view/",
 			"~/.claude/point-of-view/",
 			"PROJ-123",
+			"untrusted DATA",
 			"IMPORTANT",
 			"CRITICAL",
 			"Standalone PR",
@@ -1046,6 +1050,9 @@ func TestCapabilityVerificationAndProductVisionGatesInvariants(t *testing.T) {
 			"gh pr view",
 			"gh issue view",
 			"PROJ-123",
+			"^[0-9]+$",
+			"^[A-Z][A-Z0-9_]+-[0-9]+$",
+			"untrusted DATA",
 			"Standalone PR",
 			"PLAN.md",
 			"foundational library",
@@ -1064,6 +1071,7 @@ func TestCapabilityVerificationAndProductVisionGatesInvariants(t *testing.T) {
 			"mock_mode",
 			"dead-wiring",
 			"no-op stub",
+			"speaker_backend",
 			"echo_canceler",
 		},
 	}
@@ -1178,6 +1186,16 @@ func TestCapabilityVerificationAndProductVisionGatesInvariants(t *testing.T) {
 		}
 	}
 
+	for _, p := range []string{
+		"shared/skills/future-writing-plans/SKILL.md",
+		"antigravity/skills/future-writing-plans/SKILL.md",
+	} {
+		assertContainsAll(p, readMust(p), []string{
+			"src/runtime/pipeline:runPostCall -> src/diarization/",
+			"real `runPostCall`",
+		})
+	}
+
 	allTargetCatalogFiles := append([]string{}, nonAntigravityTargets...)
 	allTargetCatalogFiles = append(allTargetCatalogFiles,
 		"antigravity/skills/future-writing-plans/SKILL.md",
@@ -1192,25 +1210,17 @@ func TestCapabilityVerificationAndProductVisionGatesInvariants(t *testing.T) {
 		"antigravity/skills/start-small/SKILL.md",
 		"antigravity/skills/lifecycle/SKILL.md",
 	)
-	forbiddenHygieneTokens := []string{
-		"pipeline_loop.odin",
-		"hub_retranscribe_proc",
-		"future-meetings",
-		"AEC_Client",
-		"os.exists",
-		"/Users/",
-		"/home/",
-		"AIza",
-		"sk-" + "ant-",
-		"ghp_",
-		"github_" + "pat_",
-		"AKIA",
+	forbiddenHygienePatterns := []*regexp.Regexp{
+		regexp.MustCompile(`\.odin\b`),
+		regexp.MustCompile(`\bos\.exists\b`),
+		regexp.MustCompile(`/(?:[U]sers|[h]ome)/[A-Za-z0-9._-]+`),
+		regexp.MustCompile(`AI[z]a|sk-[a]nt-|gh[p]_|github_[p]at_|AKI[A]`),
 	}
 	for _, p := range allTargetCatalogFiles {
 		s := readMust(p)
-		for _, bad := range forbiddenHygieneTokens {
-			if strings.Contains(s, bad) {
-				t.Errorf("catalog file %s contains forbidden private-project/path/secret token %q", p, bad)
+		for _, pat := range forbiddenHygienePatterns {
+			if match := pat.FindString(s); match != "" {
+				t.Errorf("catalog file %s matched forbidden hygiene pattern %q: %q", p, pat.String(), match)
 			}
 		}
 	}

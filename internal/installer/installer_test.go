@@ -662,6 +662,7 @@ func TestAdaptMarkdownForHarness_UpdatedSkillsBriefPaths(t *testing.T) {
 	skillPaths := []string{
 		"shared/skills/future-writing-plans/SKILL.md",
 		"shared/skills/comprehensive-code-review/SKILL.md",
+		"shared/skills/comprehensive-code-review/references/correctness-prompt.md",
 	}
 	for _, p := range skillPaths {
 		raw, err := catalog.FS.ReadFile(p)
