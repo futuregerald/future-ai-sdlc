@@ -1134,6 +1134,170 @@ func TestCapabilityVerificationAndProductVisionGatesInvariants(t *testing.T) {
 		"standalone PR",
 	})
 
+	harnessTemplateVisionChecks := map[string][]string{
+		"claude/CLAUDE-GLOBAL.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.claude/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"claude/templates/CLAUDE-BASE.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.claude/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"antigravity/GEMINI.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.gemini/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"antigravity/templates/GEMINI-BASE.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.gemini/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"zed/AGENTS-GLOBAL.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.agents/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"zed/templates/AGENTS-ZED.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.agents/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"opencode/AGENTS-GLOBAL.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.config/opencode/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"opencode/templates/AGENTS-OPENCODE.md": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"`nil`-injected",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"docs/point-of-view/",
+			"~/.config/opencode/point-of-view/",
+			"PROJ-123",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verify",
+		},
+		"tracks.yaml": {
+			"Capability Verification Matrix",
+			"Non-Mock Production Call Path",
+			"Allowed Mock Boundary",
+			"Verification Proof",
+			"mock_mode",
+			"existence-only",
+			"no-op stub",
+			"dead-wiring",
+			"reachability",
+			"Standalone PR",
+			"PLAN.md",
+			"Blast-Radius & Capability Verification",
+		},
+	}
+	for p, needles := range harnessTemplateVisionChecks {
+		assertContainsAll(p, readMust(p), needles)
+	}
+
 	nonAntigravityTargets := []string{
 		"shared/skills/future-writing-plans/SKILL.md",
 		"shared/skills/plan-review/SKILL.md",
@@ -1152,6 +1316,12 @@ func TestCapabilityVerificationAndProductVisionGatesInvariants(t *testing.T) {
 		"opencode/agents/spec-reviewer.md",
 		"shared/skills/subagent-driven-development/spec-reviewer-prompt.md",
 		"shared/skills/lifecycle/SKILL.md",
+		"claude/CLAUDE-GLOBAL.md",
+		"claude/templates/CLAUDE-BASE.md",
+		"zed/AGENTS-GLOBAL.md",
+		"zed/templates/AGENTS-ZED.md",
+		"opencode/AGENTS-GLOBAL.md",
+		"opencode/templates/AGENTS-OPENCODE.md",
 	}
 	forbiddenInNonAntigravity := []string{
 		"baton-pass",
@@ -1171,17 +1341,43 @@ func TestCapabilityVerificationAndProductVisionGatesInvariants(t *testing.T) {
 		}
 	}
 
-	openCodeAgents := []string{
+	openCodeFiles := []string{
 		"opencode/agents/adversarial-plan-reviewer.md",
 		"opencode/agents/code-quality-reviewer.md",
 		"opencode/agents/implementer.md",
 		"opencode/agents/spec-reviewer.md",
+		"opencode/AGENTS-GLOBAL.md",
+		"opencode/templates/AGENTS-OPENCODE.md",
 	}
-	for _, p := range openCodeAgents {
+	for _, p := range openCodeFiles {
 		s := readMust(p)
 		for _, bad := range []string{"~/.claude/", "~/.gemini/"} {
 			if strings.Contains(s, bad) {
-				t.Errorf("OpenCode agent %s leaked foreign harness path %q", p, bad)
+				t.Errorf("OpenCode target %s leaked foreign harness path %q", p, bad)
+			}
+		}
+	}
+
+	for _, p := range []string{
+		"zed/AGENTS-GLOBAL.md",
+		"zed/templates/AGENTS-ZED.md",
+	} {
+		s := readMust(p)
+		for _, bad := range []string{"~/.claude/", "~/.gemini/", "~/.config/opencode/"} {
+			if strings.Contains(s, bad) {
+				t.Errorf("Zed target %s leaked foreign harness path %q", p, bad)
+			}
+		}
+	}
+
+	for _, p := range []string{
+		"claude/CLAUDE-GLOBAL.md",
+		"claude/templates/CLAUDE-BASE.md",
+	} {
+		s := readMust(p)
+		for _, bad := range []string{"~/.gemini/", "~/.config/opencode/"} {
+			if strings.Contains(s, bad) {
+				t.Errorf("Claude target %s leaked foreign harness path %q", p, bad)
 			}
 		}
 	}
@@ -1209,6 +1405,9 @@ func TestCapabilityVerificationAndProductVisionGatesInvariants(t *testing.T) {
 		"antigravity/skills/start/SKILL.md",
 		"antigravity/skills/start-small/SKILL.md",
 		"antigravity/skills/lifecycle/SKILL.md",
+		"antigravity/GEMINI.md",
+		"antigravity/templates/GEMINI-BASE.md",
+		"tracks.yaml",
 	)
 	forbiddenHygienePatterns := []*regexp.Regexp{
 		regexp.MustCompile(`\.odin\b`),
