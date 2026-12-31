@@ -33,7 +33,7 @@ Dumping 50+ skills into your AI agent all at once backfires: every loaded skill 
 
 | Without `sdlc` | With `sdlc` |
 |---|---|
-| **Context bloat:** Loading 50+ skills at once crowds out code context and degrades instruction-following | **Role-matched tracks:** Pick a curated track (`8` to `36` skills) built for how you actually work |
+| **Context bloat:** Loading 50+ skills at once crowds out code context and degrades instruction-following | **Role-matched tracks:** Pick a curated track (`8` to `37` skills) built for how you actually work |
 | **Fragile manual setup:** Copying files between `~/.claude/`, `~/.gemini/`, `.agents/`, and `.opencode/` by hand | **One 60-second wizard:** Installs the right layout for **Claude Code**, **Claude Desktop**, **Antigravity**, **Zed**, or **OpenCode** |
 | **Clobbered config files:** Template scripts overwrite your personal or repo `CLAUDE.md` / `GEMINI.md` | **Non-destructive merge + 1-command rollback:** Updates a delimited section inside your existing config after saving a backup |
 | **Serial 1-file subagent loops & cross-harness rule leaks:** Reviewers re-read full files one per turn or inherit rules built for a different runtime | **Harness-tailored batching & read-only hardening:** Pre-packed byte-bounded diff/slice bundles (`build_subagent_context.py`), parallel read/edit batching, explicit read-only reviewer MCP allowlists, and Antigravity-only sleeping Helium `ops` routing |
@@ -83,11 +83,11 @@ Every loaded skill competes for your AI agent's context window. Instead of insta
 
 | Track | Best For | Skills Installed | Key `/slash` Commands & Capabilities | Starter Prompt to Try Immediately |
 |---|---|---|---|---|
-| **Opinionated Dev Workflow** (`--track=opinionated`) | Software engineers shipping production code with high rigor | **32** (Claude / Zed / OpenCode)<br>**36** (Antigravity) | `/start`, `/start-small` (Antigravity), `/begin`, `/lifecycle`, `/shape`, `/ui-design`, `/plan-review`, `/fix-check`, `/copy-edit` — full 12-phase lifecycle with 3-direction HTML UI prototyping, live-entrypoint caller tracing, 3-Tier Risk-Gated Capability Verification Matrix (Tier 1/2/3, External-I/O-Only Mock Boundary & Override-Blindness Accounting), fail-closed plan review, byte-bounded subagent context bundling (`build_subagent_context.py`), parallel read/edit batching, TDD, Always-On Product Vision & Standalone PR read-only code/security reviews, and Phase 10 Blast-Radius, Production Reachability / Dead-Wiring & Tier 3 unmocked live verification | `"/start Add passwordless magic-link sign-in to the auth service"` |
+| **Opinionated Dev Workflow** (`--track=opinionated`) | Software engineers shipping production code with high rigor | **33** (Claude / Zed / OpenCode)<br>**37** (Antigravity) | `/start`, `/start-small` (Antigravity), `/begin`, `/lifecycle`, `/shape`, `/ui-design`, `/plan-review`, `/fix-check`, `/copy-edit` — full 12-phase lifecycle with 3-direction HTML UI prototyping, live-entrypoint caller tracing, 3-Tier Risk-Gated Capability Verification Matrix (Tier 1/2/3, External-I/O-Only Mock Boundary & Override-Blindness Accounting), UX interaction psychology (`future-ux-psych`), fail-closed plan review, byte-bounded subagent context bundling (`build_subagent_context.py`), parallel read/edit batching, TDD, Always-On Product Vision & Standalone PR read-only code/security reviews, and Phase 10 Blast-Radius, Production Reachability / Dead-Wiring & Tier 3 unmocked live verification | `"/start Add passwordless magic-link sign-in to the auth service"` |
 | **Just the Basics** (`--track=basics`) | Developers who want everyday tools without strict phase gates or hooks | **8** | `/brainstorming`, `/future-writing-plans` (3-Tier Risk-Gated Capability Verification Matrix + Override-Blindness Accounting + Live-Entrypoint porting), `/systematic-debugging`, `/test-driven-development`, `/comprehensive-code-review` (Always-On Product Vision, linked brief/ticket fetch, Override-Blindness & Standalone PR support), `/pull-request-description`, `/handoff`, `/plugin-update` | `"/brainstorming Let's design a webhook retry queue with exponential backoff"` |
-| **Product & Strategy Flow** (`--track=product`) | PMs, designers, founders, and engineering managers | **22** | `/shape`, `/craftsmans-wisdom`, `/future-grilling`, `/future-wayfinder`, `/grilling-page`, `/write-a-prd`, `/writing-tickets`, `/ticket-grooming`, `/ui-design`, `/visualize-plan`, `/copy-edit`, `/editor-pass`, `/meeting-debrief`, `/team-pulse` | `"/shape We want to redesign customer onboarding so teams activate in under 5 minutes"` |
-| **Copy, Brand & UI Polish** (`--track=copy-polish`) | Auditing and elevating landing pages, product UI, copy, and motion | **9** | `/copy-edit`, `/copywriting`, `/marketing-psychology`, `/editor-pass`, `/impeccable`, `/no-slop-ui`, `/huashu-design`, `/animation-principles`, `/plugin-update` | `"/copy-edit Audit our pricing page for clarity, conversion friction, and visual hierarchy"` |
-| **Pick Individual Skills** (`--track=custom`) | Power users building a custom à la carte toolkit | **Any subset of 51** (Claude / Zed / OpenCode)<br>**or 55** (Antigravity) | Interactive skill browser with `[x]` multi-select, category badges, and plain-English descriptions | Any starter prompt from your chosen skills |
+| **Product & Strategy Flow** (`--track=product`) | PMs, designers, founders, and engineering managers | **23** | `/shape`, `/craftsmans-wisdom`, `/future-grilling`, `/future-wayfinder`, `/grilling-page`, `/write-a-prd`, `/writing-tickets`, `/ticket-grooming`, `/ui-design`, `/visualize-plan`, `/copy-edit`, `/future-ux-psych`, `/editor-pass`, `/meeting-debrief`, `/team-pulse` | `"/shape We want to redesign customer onboarding so teams activate in under 5 minutes"` |
+| **Copy, Brand & UI Polish** (`--track=copy-polish`) | Auditing and elevating landing pages, product UI, copy, and motion | **10** | `/copy-edit`, `/copywriting`, `/marketing-psychology`, `/future-ux-psych`, `/editor-pass`, `/impeccable`, `/no-slop-ui`, `/huashu-design`, `/animation-principles`, `/plugin-update` | `"/copy-edit Audit our pricing page for clarity, conversion friction, and visual hierarchy"` |
+| **Pick Individual Skills** (`--track=custom`) | Power users building a custom à la carte toolkit | **Any subset of 52** (Claude / Zed / OpenCode)<br>**or 56** (Antigravity) | Interactive skill browser with `[x]` multi-select, category badges, and plain-English descriptions | Any starter prompt from your chosen skills |
 
 ---
 
@@ -152,7 +152,7 @@ Run `sdlc guide` at any time (or open it directly from the **Setup Complete** sc
 
 - **Tab 1 (`1. What You Can Type Now`):** Plain-English breakdown of `/slash` commands vs. auto-loaded skills for your specific harness, plus copy-ready prompts.
 - **Tab 2 (`2. How This Toolkit Works`):** Explains why curated tracks protect your context window, how skills vs. subagents vs. rules fit together, and how rollback backups work.
-- **Tab 3 (`3. Skill & Command Explorer`):** Searchable browser of your track's skills (press **`a`** to toggle between your installed track and all 55 catalog skills) with category badges, `/slash` triggers, full descriptions, and starter prompts.
+- **Tab 3 (`3. Skill & Command Explorer`):** Searchable browser of your track's skills (press **`a`** to toggle between your installed track and all 56 catalog skills) with category badges, `/slash` triggers, full descriptions, and starter prompts.
 
 <p align="center">
   <img src="docs/assets/tui-guide.png" alt="sdlc guide Interactive 3-Tab Command and Skill Explorer" width="860">
@@ -311,6 +311,7 @@ HOME=$(mktemp -d) go test -race ./...
 PYTHONDONTWRITEBYTECODE=1 pytest -p no:cacheprovider -q \
   internal/catalog/shared/skills/editor-pass/scripts \
   internal/catalog/shared/skills/future-skill-creator/scripts \
+  internal/catalog/shared/skills/future-ux-psych/scripts \
   internal/catalog/shared/skills/grilling-page/scripts \
   internal/catalog/shared/skills/subagent-driven-development/scripts \
   internal/catalog/shared/skills/team-pulse/scripts \

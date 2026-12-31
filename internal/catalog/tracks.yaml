@@ -50,6 +50,7 @@ tracks:
   - copy-edit
   - copywriting
   - marketing-psychology
+  - future-ux-psych
   - pull-request-description
   - handoff
   - future-model-router
@@ -110,6 +111,7 @@ tracks:
   - copy-edit
   - copywriting
   - marketing-psychology
+  - future-ux-psych
   - editor-pass
   - research
   - meeting-debrief
@@ -122,8 +124,9 @@ tracks:
     motion, and visual craft.
   best_when: You are auditing or elevating landing copy, visual hierarchy, and motion.
   description: Focused pack for auditing and elevating user-facing pages, landing copy, visual hierarchy,
-    and motion. Combines copywriting, 70+ marketing psychology mental models, anti-slop UI rules, high-craft
-    frontend polish, and Disney's 12 animation principles.
+    and motion. Combines copywriting, 70+ marketing psychology mental models, 6 practical in-product UX
+    interaction psychology principles with ethical red lines, anti-slop UI rules, high-craft frontend
+    polish, and Disney's 12 animation principles.
   install_agents: false
   install_hooks: false
   lightweight_config: true
@@ -131,6 +134,7 @@ tracks:
   - copy-edit
   - copywriting
   - marketing-psychology
+  - future-ux-psych
   - editor-pass
   - impeccable
   - no-slop-ui
@@ -319,9 +323,10 @@ skills:
 - name: copy-edit
   category: Design, Copy & UI
   slash_command: /copy-edit
-  short: Audit any page or flow using both conversion copywriting and marketing psychology.
-  long: Runs a combined audit using the copywriting and marketing-psychology skills, producing concrete
-    before/after headline, body, and CTA rewrites backed by behavioral science principles.
+  short: Audit any page or flow using conversion copywriting, marketing psychology, and UX interaction psychology.
+  long: Runs a combined three-lens audit using copywriting, marketing-psychology, and future-ux-psych,
+    producing concrete headline, body, and CTA rewrites alongside behavioral science and ethical in-product
+    UI interaction fixes.
   starter_prompt: /copy-edit Audit our pricing page copy and suggest higher-clarity rewrites
 - name: copywriting
   category: Design, Copy & UI
@@ -338,6 +343,15 @@ skills:
     jobs-to-be-done, social proof, friction reduction, and pricing psychology—for ethical product and
     positioning decisions.
   starter_prompt: /marketing-psychology How can we reduce decision friction on our plan comparison page?
+- name: future-ux-psych
+  category: Design, Copy & UI
+  slash_command: /future-ux-psych
+  short: Apply 6 practical in-product UX interaction psychology principles with visual before/afters and ethical red lines.
+  long: Encodes Smart Defaults, Goal Gradient and Endowed Progress, Reciprocity and Value First, IKEA and
+    Endowment pre-auth investment, Loss Aversion, and Contrast Anchoring with 12 visual before/after UI
+    examples, strict ethical guardrails (banning confirmshaming, fake urgency, and monthly-vs-annual unit
+    mismatches), and a deterministic check script for plans and /copy-edit audits.
+  starter_prompt: /future-ux-psych Audit our onboarding form, signup gate, and upgrade modal for UX psychology friction and ethical red lines
 - name: editor-pass
   category: Design, Copy & UI
   slash_command: /editor-pass
@@ -377,7 +391,8 @@ skills:
     Allowed Mock Boundary External I/O Only, 3-Tier Risk-Gated Verification Proof across Tier 1 <15s / Tier 2
     <5s live contract probes / Tier 3 Phase 10 unmocked live run with N/A skip for pure refactors/utilities,
     and Override-Blindness Accounting for mock_mode = true, base_url_override, min_file_size_override, or stub
-    binaries), Live-Entrypoint & Fork-History Porting rules, Production Reachability / Dead-Wiring checks,
+    binaries), UX Psychology Decisions via future-ux-psych for user-facing conversion/onboarding/pricing flows,
+    Live-Entrypoint & Fork-History Porting rules, Production Reachability / Dead-Wiring checks,
     Affected Callers, sibling exemplar citations, step-by-step TDD tasks, risks, and rollback plan, then pauses
     for user approval before execution.
   starter_prompt: /future-writing-plans Write an implementation plan for adding webhook signature rotation
@@ -389,8 +404,10 @@ skills:
     security boundary against the actual code—blocking plans missing end-to-end verification proofs, mocking
     out the capability under test or bypassing wiring via mock_mode, injecting nil production dependencies,
     substituting existence-only or no-op stubs, omitting dead-wiring / reachability checks, bulk-porting
-    dead upstream registries without live UI reachability, or omitting Tier 2/3 verification and Override-Blindness
-    Accounting for Tier-3-required categories (never demanding Tier 3 slow E2E for pure refactors/utilities).
+    dead upstream registries without live UI reachability, omitting UX Psychology Decisions or shipping dark
+    patterns on user-facing conversion/onboarding/pricing flows, or omitting Tier 2/3 verification and
+    Override-Blindness Accounting for Tier-3-required categories (never demanding Tier 3 slow E2E for pure
+    refactors/utilities).
   starter_prompt: /plan-review Review the current implementation plan against the codebase
 - name: go-api-structure
   category: Planning & Architecture

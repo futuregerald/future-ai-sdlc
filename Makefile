@@ -4,6 +4,7 @@ VERSION=5.1.0
 PYTEST_DIRS=\
 	internal/catalog/shared/skills/editor-pass/scripts \
 	internal/catalog/shared/skills/future-skill-creator/scripts \
+	internal/catalog/shared/skills/future-ux-psych/scripts \
 	internal/catalog/shared/skills/grilling-page/scripts \
 	internal/catalog/shared/skills/subagent-driven-development/scripts \
 	internal/catalog/shared/skills/team-pulse/scripts \

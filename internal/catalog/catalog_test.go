@@ -38,8 +38,8 @@ func TestLoadFromDirFS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load(os.DirFS(.)) failed: %v", err)
 	}
-	if len(cat.Skills) != 55 {
-		t.Errorf("expected exactly 55 skills in catalog, got %d", len(cat.Skills))
+	if len(cat.Skills) != 56 {
+		t.Errorf("expected exactly 56 skills in catalog, got %d", len(cat.Skills))
 	}
 }
 
@@ -1911,6 +1911,233 @@ func TestThreeTierVerificationAndPortingRulesInvariants(t *testing.T) {
 			cleaned := strings.ReplaceAll(raw, "your-site.atlassian.net", "")
 			if match := piiPat.FindString(cleaned); match != "" {
 				t.Errorf("catalog file %s:%d matched forbidden hygiene pattern %q", p, idx+1, match)
+			}
+		}
+	}
+}
+
+func TestFutureUXPsychCatalogInvariants(t *testing.T) {
+	t.Parallel()
+
+	cat, err := Load(FS)
+	if err != nil {
+		t.Fatalf("Load(FS) failed: %v", err)
+	}
+
+	containsSkill := func(list []string, target string) bool {
+		for _, s := range list {
+			if s == target {
+				return true
+			}
+		}
+		return false
+	}
+
+	for _, harness := range SupportedHarnesses() {
+		for _, trackID := range []string{"opinionated", "product", "copy-polish"} {
+			skills, err := cat.TrackSkills(trackID, harness)
+			if err != nil {
+				t.Fatalf("TrackSkills(%s, %s) failed: %v", trackID, harness, err)
+			}
+			if !containsSkill(skills, "future-ux-psych") {
+				t.Errorf("track %q on harness %q missing future-ux-psych", trackID, harness)
+			}
+		}
+		basicsSkills, err := cat.TrackSkills("basics", harness)
+		if err != nil {
+			t.Fatalf("TrackSkills(basics, %s) failed: %v", harness, err)
+		}
+		if containsSkill(basicsSkills, "future-ux-psych") {
+			t.Errorf("basics track on harness %q must not include future-ux-psych", harness)
+		}
+	}
+
+	expectedAssets := []string{
+		"01-smart-defaults-before.png",
+		"01-smart-defaults-after.png",
+		"02-goal-gradient-before.png",
+		"02-goal-gradient-after.png",
+		"03-reciprocity-before.png",
+		"03-reciprocity-after.png",
+		"04-ikea-endowment-before.png",
+		"04-ikea-endowment-after.png",
+		"05-loss-aversion-before.png",
+		"05-loss-aversion-after.png",
+		"06-contrast-effect-before.png",
+		"06-contrast-effect-after.png",
+	}
+	pngMagic := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
+	for _, name := range expectedAssets {
+		assetPath := path.Join("shared/skills/future-ux-psych/assets", name)
+		data, err := fs.ReadFile(FS, assetPath)
+		if err != nil {
+			t.Fatalf("missing embedded asset %s: %v", assetPath, err)
+		}
+		if len(data) < len(pngMagic) || string(data[:len(pngMagic)]) != string(pngMagic) {
+			t.Errorf("asset %s does not start with PNG magic bytes", assetPath)
+		}
+		if len(data) >= 10*1024*1024 {
+			t.Errorf("asset %s exceeds 10 MiB limit: %d bytes", assetPath, len(data))
+		}
+	}
+
+	skillMDBytes, err := fs.ReadFile(FS, "shared/skills/future-ux-psych/SKILL.md")
+	if err != nil {
+		t.Fatalf("reading future-ux-psych/SKILL.md: %v", err)
+	}
+	skillLines := strings.Split(string(skillMDBytes), "\n")
+	if len(skillLines) >= 300 {
+		t.Errorf("future-ux-psych/SKILL.md has %d lines, want <300", len(skillLines))
+	}
+	if len(skillMDBytes) >= 12000 {
+		t.Errorf("future-ux-psych/SKILL.md is %d bytes, want <12000", len(skillMDBytes))
+	}
+
+	totalLines := len(skillLines)
+	for _, refName := range []string{"principles-and-examples.md", "worked-examples.md"} {
+		refBytes, err := fs.ReadFile(FS, path.Join("shared/skills/future-ux-psych/references", refName))
+		if err != nil {
+			t.Fatalf("reading future-ux-psych/references/%s: %v", refName, err)
+		}
+		totalLines += len(strings.Split(string(refBytes), "\n"))
+	}
+	if totalLines >= 1500 {
+		t.Errorf("future-ux-psych SKILL.md + references total %d lines, want <1500", totalLines)
+	}
+
+	bannedAdTerms := []string{
+		"mob" + "bin",
+		"uxpeak" + "+",
+		"ux peak " + "plus",
+		"uxpeak" + "20",
+		"ux peak " + "20",
+	}
+	if err := fs.WalkDir(FS, "shared/skills/future-ux-psych", func(p string, d fs.DirEntry, wErr error) error {
+		if wErr != nil || d.IsDir() {
+			return wErr
+		}
+		lowPath := strings.ToLower(p)
+		for _, term := range bannedAdTerms {
+			if strings.Contains(lowPath, term) {
+				t.Errorf("%s filename contains banned ad term", p)
+			}
+		}
+		if strings.HasSuffix(p, ".md") {
+			b, err := fs.ReadFile(FS, p)
+			if err != nil {
+				return err
+			}
+			lowBody := strings.ToLower(string(b))
+			for _, term := range bannedAdTerms {
+				if strings.Contains(lowBody, term) {
+					t.Errorf("%s content contains banned ad term", p)
+				}
+			}
+		}
+		if strings.HasSuffix(p, ".py") {
+			b, err := fs.ReadFile(FS, p)
+			if err != nil {
+				return err
+			}
+			inTriple := false
+			for idx, line := range strings.Split(string(b), "\n") {
+				if idx == 0 && strings.HasPrefix(line, "#!") {
+					continue
+				}
+				trimmed := strings.TrimSpace(line)
+				if !inTriple && strings.HasPrefix(trimmed, "#") {
+					t.Errorf("%s:%d starts with forbidden # comment: %q", p, idx+1, line)
+				}
+				if strings.Count(line, `"""`)%2 == 1 {
+					inTriple = !inTriple
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("walking future-ux-psych: %v", err)
+	}
+
+	readMust := func(p string) string {
+		t.Helper()
+		b, err := fs.ReadFile(FS, p)
+		if err != nil {
+			t.Fatalf("reading %s: %v", p, err)
+		}
+		return string(b)
+	}
+
+	copyEditTargets := map[string][]string{
+		"shared/skills/copy-edit/SKILL.md":      {"future-ux-psych", "Lens 3", "4. UX Interaction"},
+		"claude/commands/copy-edit.md":          {"future-ux-psych"},
+		"opencode/commands/copy-edit.md":        {"future-ux-psych"},
+		"claude/CLAUDE-LIGHT.md":                {"future-ux-psych"},
+		"antigravity/GEMINI-LIGHT.md":           {"future-ux-psych"},
+		"claude/templates/CLAUDE-BASE.md":       {"future-ux-psych"},
+		"antigravity/skills/lifecycle/SKILL.md": {"future-ux-psych"},
+	}
+	for p, needles := range copyEditTargets {
+		content := readMust(p)
+		for _, needle := range needles {
+			if !strings.Contains(content, needle) {
+				t.Errorf("%s missing %q", p, needle)
+			}
+		}
+	}
+
+	planningTargets := []string{
+		"shared/skills/future-writing-plans/SKILL.md",
+		"antigravity/skills/future-writing-plans/SKILL.md",
+		"shared/skills/plan-review/SKILL.md",
+		"antigravity/skills/plan-review/SKILL.md",
+		"antigravity/plugins/antigravity-subagents/agents/planner.md",
+		"antigravity/plugins/antigravity-subagents/agents/plan-reviewer.md",
+		"claude/agents/adversarial-plan-reviewer.md",
+		"opencode/agents/adversarial-plan-reviewer.md",
+		"shared/skills/lifecycle/SKILL.md",
+		"antigravity/skills/lifecycle/SKILL.md",
+		"antigravity/skills/start/SKILL.md",
+		"antigravity/skills/start-small/SKILL.md",
+		"antigravity/skills/antigravity-orchestration/SKILL.md",
+		"claude/CLAUDE-GLOBAL.md",
+		"claude/templates/CLAUDE-BASE.md",
+		"antigravity/GEMINI.md",
+		"antigravity/templates/GEMINI-BASE.md",
+		"zed/AGENTS-GLOBAL.md",
+		"zed/templates/AGENTS-ZED.md",
+		"opencode/AGENTS-GLOBAL.md",
+		"opencode/templates/AGENTS-OPENCODE.md",
+	}
+	for _, p := range planningTargets {
+		content := readMust(p)
+		if !strings.Contains(content, "UX Psychology Decisions") || !strings.Contains(content, "future-ux-psych") {
+			t.Errorf("%s missing UX Psychology Decisions or future-ux-psych wiring", p)
+		}
+	}
+
+	nonAgyForbidden := []string{
+		"swarm",
+		"baton-pass",
+		"antigravity-orchestration",
+		"peer-pipeline-swarm",
+		"start-small",
+		"gemini-4-neon-",
+		"gemini-helium-",
+		"ops worker",
+		"0.5×",
+	}
+	for _, p := range []string{
+		"shared/skills/future-ux-psych/SKILL.md",
+		"shared/skills/future-ux-psych/references/principles-and-examples.md",
+		"shared/skills/future-ux-psych/references/worked-examples.md",
+		"shared/skills/copy-edit/SKILL.md",
+		"claude/commands/copy-edit.md",
+		"opencode/commands/copy-edit.md",
+	} {
+		low := strings.ToLower(readMust(p))
+		for _, bad := range nonAgyForbidden {
+			if strings.Contains(low, strings.ToLower(bad)) {
+				t.Errorf("%s leaked Antigravity-only term %q", p, bad)
 			}
 		}
 	}

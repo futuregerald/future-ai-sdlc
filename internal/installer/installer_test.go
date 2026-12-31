@@ -283,6 +283,15 @@ func TestExecutePlan_TracksBackupWindowsHooksAndTrackSwitch(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(res2.Paths.SkillsDir, "copy-edit", "SKILL.md")); err != nil {
 		t.Errorf("expected copy-edit present in copy-polish track: %v", err)
 	}
+	if _, err := os.Stat(filepath.Join(res2.Paths.SkillsDir, "future-ux-psych", "SKILL.md")); err != nil {
+		t.Errorf("expected future-ux-psych present in copy-polish track: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(res2.Paths.SkillsDir, "future-ux-psych", "assets", "01-smart-defaults-before.png")); err != nil {
+		t.Errorf("expected future-ux-psych asset installed in copy-polish track: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(res2.Paths.SkillsDir, "future-ux-psych", "scripts", "test_check_ux_psych.py")); !os.IsNotExist(err) {
+		t.Errorf("expected test_check_ux_psych.py excluded on install, err=%v", err)
+	}
 	if data, err := os.ReadFile(res2.Paths.HooksJSON); err == nil && strings.Contains(string(data), "autonomous-circuit-breaker") {
 		t.Errorf("expected autonomous-circuit-breaker removed from hooks.json when switching to copy-polish track")
 	}
@@ -688,5 +697,59 @@ func TestAdaptMarkdownForHarness_UpdatedSkillsBriefPaths(t *testing.T) {
 		if strings.Contains(ocOut, "~/.claude/") {
 			t.Errorf("AdaptMarkdownForHarness(%s, opencode) left behind ~/.claude/ path", p)
 		}
+	}
+}
+
+func TestExecutePlan_FutureUXPsychAssetsAndScript0755(t *testing.T) {
+	cat, err := catalog.Load(catalog.FS)
+	if err != nil {
+		t.Fatalf("catalog.Load error: %v", err)
+	}
+
+	tmpHome := t.TempDir()
+	env := platform.Env{
+		GOOS:    "darwin",
+		GOARCH:  "arm64",
+		HomeDir: tmpHome,
+	}
+
+	inst := New(catalog.FS, Options{Force: true})
+	res, err := inst.ExecutePlan(InstallPlan{
+		Env:     env,
+		Catalog: cat,
+		Harness: HarnessAntigravity,
+		Scope:   "global",
+		TrackID: "opinionated",
+		Force:   true,
+		Version: "5.1.0",
+	})
+	if err != nil {
+		t.Fatalf("ExecutePlan(opinionated) error: %v", err)
+	}
+
+	skillRoot := filepath.Join(res.Paths.SkillsDir, "future-ux-psych")
+	for _, rel := range []string{
+		"SKILL.md",
+		filepath.Join("references", "principles-and-examples.md"),
+		filepath.Join("references", "worked-examples.md"),
+		filepath.Join("assets", "01-smart-defaults-before.png"),
+		filepath.Join("assets", "06-contrast-effect-after.png"),
+	} {
+		if _, err := os.Stat(filepath.Join(skillRoot, rel)); err != nil {
+			t.Errorf("expected installed file %s: %v", rel, err)
+		}
+	}
+
+	if _, err := os.Stat(filepath.Join(skillRoot, "scripts", "test_check_ux_psych.py")); !os.IsNotExist(err) {
+		t.Errorf("expected test_check_ux_psych.py excluded on install, err=%v", err)
+	}
+
+	scriptPath := filepath.Join(skillRoot, "scripts", "check_ux_psych.py")
+	info, err := os.Stat(scriptPath)
+	if err != nil {
+		t.Fatalf("stat %s: %v", scriptPath, err)
+	}
+	if info.Mode().Perm()&0111 == 0 {
+		t.Errorf("expected check_ux_psych.py installed executable (0755), got mode %o", info.Mode().Perm())
 	}
 }
