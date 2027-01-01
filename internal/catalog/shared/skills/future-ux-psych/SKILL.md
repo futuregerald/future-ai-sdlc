@@ -101,8 +101,9 @@ python3 scripts/check_ux_psych.py --mode copy-edit <report-file>
 
 - [references/principles-and-examples.md](references/principles-and-examples.md) — Read when designing/auditing forms, onboarding, value gates, pre-auth walls, upgrade modals, or add-on pricing (Principles #1–#6 + 12 screenshots `01`–`06`).
 - [references/extended-principles.md](references/extended-principles.md) — Read when designing/auditing trial paywalls, transfers/checkouts, empty states, adaptive dashboards, or input control fit (Principles #7–#9 + 6 screenshots `07`–`09` + control-task-fit matrix).
-- [references/visual-hierarchy-checklist.md](references/visual-hierarchy-checklist.md) — Read during UI review or frontend craft checks for 5 `no-slop-ui`-aligned hierarchy rules and the 9 rejected teardown traps.
 - [references/worked-examples.md](references/worked-examples.md) — Read when formatting a Plan `## UX Psychology Decisions` table or `/copy-edit` Section 4 output validated by `scripts/check_ux_psych.py`.
+
+For visual hierarchy, typography, contrast, and anti-slop UI craft checks, use sibling skill [../visual-ui-craft/SKILL.md](../visual-ui-craft/SKILL.md).
 
 ---
 

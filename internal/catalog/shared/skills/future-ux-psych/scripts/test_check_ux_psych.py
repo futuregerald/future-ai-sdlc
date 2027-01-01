@@ -93,8 +93,7 @@ def build_valid_skill_dir(base: Path) -> Path:
         "---\n\n"
         "# Future UX Psych\n\n"
         "See [references/principles-and-examples.md](references/principles-and-examples.md), "
-        "[references/extended-principles.md](references/extended-principles.md), "
-        "[references/visual-hierarchy-checklist.md](references/visual-hierarchy-checklist.md), and "
+        "[references/extended-principles.md](references/extended-principles.md), and "
         "[references/worked-examples.md](references/worked-examples.md).\n\n"
         'Adapted from uxpeak, "The UX Psychology Behind Apps People Can\'t Stop Using", YouTube, 2026 — https://youtu.be/2TlIg3VokY8\n',
         encoding="utf-8",
@@ -108,10 +107,6 @@ def build_valid_skill_dir(base: Path) -> Path:
     extended_imgs = "\n".join(f"![{name}](../assets/{name})" for name in EXTENDED_PNGS)
     (skill / "references" / "extended-principles.md").write_text(
         "# Extended Principles\n\n" + extended_imgs + "\n",
-        encoding="utf-8",
-    )
-    (skill / "references" / "visual-hierarchy-checklist.md").write_text(
-        "# Visual Hierarchy Checklist\n\nValue-dominant KPIs and contrast rules.\n",
         encoding="utf-8",
     )
     (skill / "references" / "worked-examples.md").write_text(
@@ -313,10 +308,6 @@ def test_verify_assets_detects_missing_links_and_attribution(tmp_path):
     md = skill2 / "SKILL.md"
     md.write_text(md.read_text(encoding="utf-8").replace("references/worked-examples.md", "other.md"), encoding="utf-8")
     assert problems_matching(check_ux_psych.verify_assets(skill2), "worked-examples.md")
-
-    skill_vh = build_valid_skill_dir(tmp_path / "svh")
-    (skill_vh / "references" / "visual-hierarchy-checklist.md").unlink()
-    assert problems_matching(check_ux_psych.verify_assets(skill_vh), "visual-hierarchy-checklist.md")
 
     skill3 = build_valid_skill_dir(tmp_path / "s3")
     md3 = skill3 / "SKILL.md"

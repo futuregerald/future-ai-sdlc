@@ -1950,6 +1950,37 @@ func TestFutureUXPsychCatalogInvariants(t *testing.T) {
 		if containsSkill(basicsSkills, "future-ux-psych") {
 			t.Errorf("basics track on harness %q must not include future-ux-psych", harness)
 		}
+		for _, craftTrack := range []string{"opinionated", "product", "copy-polish"} {
+			craftSkills, err := cat.TrackSkills(craftTrack, harness)
+			if err != nil {
+				t.Fatalf("TrackSkills(%s, %s) failed: %v", craftTrack, harness, err)
+			}
+			if !containsSkill(craftSkills, "visual-ui-craft") {
+				t.Errorf("track %q on harness %q must include visual-ui-craft", craftTrack, harness)
+			}
+			if containsSkill(craftSkills, "no-slop-ui") {
+				t.Errorf("track %q on harness %q must not include renamed skill no-slop-ui", craftTrack, harness)
+			}
+		}
+	}
+	if _, ok := cat.SkillMeta("no-slop-ui"); ok {
+		t.Errorf("renamed skill no-slop-ui must not remain in tracks.yaml metadata")
+	}
+	if _, err := FS.Open("shared/skills/no-slop-ui"); err == nil {
+		t.Errorf("renamed skill directory shared/skills/no-slop-ui must not exist")
+	}
+	craftMDBytes, err := fs.ReadFile(FS, "shared/skills/visual-ui-craft/SKILL.md")
+	if err != nil {
+		t.Fatalf("reading visual-ui-craft/SKILL.md: %v", err)
+	}
+	if len(strings.Split(string(craftMDBytes), "\n")) >= 250 {
+		t.Errorf("visual-ui-craft/SKILL.md has %d lines, want <250", len(strings.Split(string(craftMDBytes), "\n")))
+	}
+	if len(craftMDBytes) >= 12000 {
+		t.Errorf("visual-ui-craft/SKILL.md is %d bytes, want <12000", len(craftMDBytes))
+	}
+	if _, err := FS.Open("shared/skills/future-ux-psych/references/visual-hierarchy-checklist.md"); err == nil {
+		t.Errorf("visual-hierarchy-checklist.md must be removed from future-ux-psych/references")
 	}
 
 	expectedAssets := []string{
@@ -2000,12 +2031,19 @@ func TestFutureUXPsychCatalogInvariants(t *testing.T) {
 	}
 
 	totalLines := len(skillLines)
-	for _, refName := range []string{
+	expectedRefs := []string{
 		"principles-and-examples.md",
 		"extended-principles.md",
-		"visual-hierarchy-checklist.md",
 		"worked-examples.md",
-	} {
+	}
+	refEntries, err := FS.ReadDir("shared/skills/future-ux-psych/references")
+	if err != nil {
+		t.Fatalf("reading future-ux-psych/references dir: %v", err)
+	}
+	if len(refEntries) != len(expectedRefs) {
+		t.Errorf("expected exactly %d reference files in future-ux-psych/references, got %d", len(expectedRefs), len(refEntries))
+	}
+	for _, refName := range expectedRefs {
 		refBytes, err := fs.ReadFile(FS, path.Join("shared/skills/future-ux-psych/references", refName))
 		if err != nil {
 			t.Fatalf("reading future-ux-psych/references/%s: %v", refName, err)
@@ -2162,8 +2200,8 @@ func TestFutureUXPsychCatalogInvariants(t *testing.T) {
 		"shared/skills/future-ux-psych/SKILL.md",
 		"shared/skills/future-ux-psych/references/principles-and-examples.md",
 		"shared/skills/future-ux-psych/references/extended-principles.md",
-		"shared/skills/future-ux-psych/references/visual-hierarchy-checklist.md",
 		"shared/skills/future-ux-psych/references/worked-examples.md",
+		"shared/skills/visual-ui-craft/SKILL.md",
 		"shared/skills/copy-edit/SKILL.md",
 		"claude/commands/copy-edit.md",
 		"opencode/commands/copy-edit.md",

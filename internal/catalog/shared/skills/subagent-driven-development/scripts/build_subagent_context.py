@@ -779,7 +779,7 @@ def resolve_turn1_skills(
         add_candidate("go-api-structure")
     if has_ui:
         add_candidate("impeccable")
-        add_candidate("no-slop-ui")
+        add_candidate("visual-ui-craft")
         if has_motion:
             add_candidate("animation-principles")
     if has_sql:

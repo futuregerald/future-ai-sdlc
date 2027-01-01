@@ -45,7 +45,6 @@ EXPECTED_ASSETS = PRINCIPLES_ASSETS + EXTENDED_ASSETS
 REQUIRED_REFERENCES = (
     "principles-and-examples.md",
     "extended-principles.md",
-    "visual-hierarchy-checklist.md",
     "worked-examples.md",
 )
 

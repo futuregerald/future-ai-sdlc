@@ -34,7 +34,7 @@ tracks:
   - write-a-prd
   - ui-design
   - huashu-design
-  - no-slop-ui
+  - visual-ui-craft
   - future-writing-plans
   - plan-review
   - review-lens
@@ -105,7 +105,7 @@ tracks:
   - ticket-grooming
   - ui-design
   - huashu-design
-  - no-slop-ui
+  - visual-ui-craft
   - prototype
   - visualize-plan
   - copy-edit
@@ -137,7 +137,7 @@ tracks:
   - future-ux-psych
   - editor-pass
   - impeccable
-  - no-slop-ui
+  - visual-ui-craft
   - huashu-design
   - animation-principles
   - plugin-updater
@@ -297,14 +297,14 @@ skills:
     color, and motion craft—always presenting three distinct directions first so you never settle for
     a generic first draft.
   starter_prompt: /huashu-design Design an interactive HTML prototype for a developer changelog page
-- name: no-slop-ui
+- name: visual-ui-craft
   category: Design, Copy & UI
-  slash_command: /no-slop-ui
-  short: Catch and eliminate 11 visual tells that make an interface look like generic AI slop.
-  long: Audits interfaces and frontend code against 11 unmistakable AI-slop tells—rainbow gradients, pulsing
-    badges, fingernail cards, emoji icons, default Inter fonts, reflex glassmorphism, and hype taglines—and
-    replaces them with purposeful visual craft.
-  starter_prompt: /no-slop-ui Audit our landing page and remove every AI-slop visual tell
+  slash_command: /visual-ui-craft
+  short: Enforce visual hierarchy craft rules, ban fingernails, and eliminate 11 AI-slop tells.
+  long: Combines a zero-exception ban on fingernail left-accent borders and 11 AI-slop tells with 5 positive
+    visual hierarchy craft rules—value-dominant KPIs, safe text/media contrast, contained media icons,
+    imagination-gap real product previews, and dual-cue active states with WCAG AA 4.5:1 legibility.
+  starter_prompt: /visual-ui-craft Audit our landing page for visual hierarchy craft and AI-slop tells
 - name: impeccable
   category: Design, Copy & UI
   slash_command: /impeccable

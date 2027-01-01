@@ -28,7 +28,7 @@ work.
 
 1. Correctness review — `comprehensive-code-review`, `plan-review`. Editor-pass does not
    hunt bugs.
-2. Slop check — `no-slop-ui` for any UI.
+2. Slop check — `visual-ui-craft` for any UI.
 3. **Editor-pass.**
 
 Run it in a **fresh sub-agent**; the author cannot edit their own work objectively.
