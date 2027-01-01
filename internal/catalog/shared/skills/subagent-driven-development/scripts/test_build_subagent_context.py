@@ -980,7 +980,12 @@ def test_pre_code_manifest_pairs_visual_ui_craft_and_future_ux_psych_for_ui_and_
     assert f"- Skill (future-ux-psych): {ux_md.resolve().as_posix()}" in ui_rendered
 
     backend_plan = tmp_path / "BACKEND_PLAN.md"
-    backend_plan.write_text("# Backend Plan\nTouch `pkg/service.go`.\n", encoding="utf-8")
+    backend_plan.write_text(
+        "# Backend Plan\nTouch `internal/web/server.go`.\n- **Approved UI Design:** N/A (no direction-approved.md)\n",
+        encoding="utf-8",
+    )
+    (repo_dir / "internal" / "web").mkdir(parents=True)
+    (repo_dir / "internal" / "web" / "server.go").write_text("package web\n", encoding="utf-8")
     backend_out = tmp_path / "backend_ctx.md"
     backend_res = run_cli(
         "pre-code",
@@ -990,6 +995,8 @@ def test_pre_code_manifest_pairs_visual_ui_craft_and_future_ux_psych_for_ui_and_
         str(backend_plan),
         "--root",
         str(repo_dir),
+        "--touch",
+        "internal/web/server.go",
         "--skills-dir",
         str(skills_dir),
     )
@@ -997,3 +1004,72 @@ def test_pre_code_manifest_pairs_visual_ui_craft_and_future_ux_psych_for_ui_and_
     backend_rendered = backend_out.read_text(encoding="utf-8")
     assert "visual-ui-craft" not in backend_rendered
     assert "future-ux-psych" not in backend_rendered
+
+    slash_plan = tmp_path / "SLASH_DESIGN_PLAN.md"
+    slash_plan.write_text(
+        "# Design Plan\nRun `/ui-design` and `/huashu-design` first.\n",
+        encoding="utf-8",
+    )
+    slash_out = tmp_path / "slash_ctx.md"
+    slash_res = run_cli(
+        "pre-code",
+        "--output",
+        str(slash_out),
+        "--plan",
+        str(slash_plan),
+        "--root",
+        str(repo_dir),
+        "--skills-dir",
+        str(skills_dir),
+    )
+    assert slash_res.returncode == 0, slash_res.stderr
+    slash_rendered = slash_out.read_text(encoding="utf-8")
+    assert f"- Skill (visual-ui-craft): {craft_md.resolve().as_posix()}" in slash_rendered
+    assert f"- Skill (future-ux-psych): {ux_md.resolve().as_posix()}" in slash_rendered
+
+    mobile_plan = tmp_path / "MOBILE_PLAN.md"
+    mobile_plan.write_text("# Mobile Plan\nUpdate home screen.\n", encoding="utf-8")
+    mobile_out = tmp_path / "mobile_ctx.md"
+    mobile_res = run_cli(
+        "pre-code",
+        "--output",
+        str(mobile_out),
+        "--plan",
+        str(mobile_plan),
+        "--root",
+        str(repo_dir),
+        "--touch",
+        "mobile/screens/Home.dart",
+        "--skills-dir",
+        str(skills_dir),
+    )
+    assert mobile_res.returncode == 0, mobile_res.stderr
+    mobile_rendered = mobile_out.read_text(encoding="utf-8")
+    assert f"- Skill (visual-ui-craft): {craft_md.resolve().as_posix()}" in mobile_rendered
+    assert f"- Skill (future-ux-psych): {ux_md.resolve().as_posix()}" in mobile_rendered
+
+    (repo_dir / "design-demos" / "checkout").mkdir(parents=True)
+    approved_doc = repo_dir / "design-demos" / "checkout" / "direction-approved.md"
+    approved_doc.write_text("# Approved Direction 2\n", encoding="utf-8")
+    approved_plan = tmp_path / "APPROVED_DESIGN_PLAN.md"
+    approved_plan.write_text(
+        "# Checkout Plan\nFollow `design-demos/checkout/direction-approved.md`.\n",
+        encoding="utf-8",
+    )
+    approved_out = tmp_path / "approved_ctx.md"
+    approved_res = run_cli(
+        "pre-code",
+        "--output",
+        str(approved_out),
+        "--plan",
+        str(approved_plan),
+        "--root",
+        str(repo_dir),
+        "--skills-dir",
+        str(skills_dir),
+    )
+    assert approved_res.returncode == 0, approved_res.stderr
+    approved_rendered = approved_out.read_text(encoding="utf-8")
+    assert f"- Doc: {approved_doc.resolve().as_posix()}" in approved_rendered
+    assert f"- Skill (visual-ui-craft): {craft_md.resolve().as_posix()}" in approved_rendered
+    assert f"- Skill (future-ux-psych): {ux_md.resolve().as_posix()}" in approved_rendered

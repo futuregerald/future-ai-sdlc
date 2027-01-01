@@ -2228,9 +2228,15 @@ func TestFutureUXPsychCatalogInvariants(t *testing.T) {
 		"shared/skills/future-ux-psych/references/extended-principles.md",
 		"shared/skills/future-ux-psych/references/worked-examples.md",
 		"shared/skills/visual-ui-craft/SKILL.md",
+		"shared/skills/huashu-design/SKILL.md",
+		"shared/skills/ui-design/SKILL.md",
+		"shared/skills/prototype/SKILL.md",
+		"shared/skills/prototype/UI.md",
 		"shared/skills/copy-edit/SKILL.md",
 		"claude/commands/copy-edit.md",
+		"claude/commands/ui-design.md",
 		"opencode/commands/copy-edit.md",
+		"opencode/commands/ui-design.md",
 		"claude/CLAUDE-LIGHT.md",
 	} {
 		low := strings.ToLower(readMust(p))

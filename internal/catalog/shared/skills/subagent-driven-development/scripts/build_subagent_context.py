@@ -72,6 +72,9 @@ MAX_DECISION_DOCS = 4
 SKILL_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 EXPLICIT_SKILL_MD_RE = re.compile(r"(?:^|/)([a-z0-9][a-z0-9-]{0,63})/SKILL\.md$")
 UI_EXTENSIONS = frozenset({".tsx", ".jsx", ".html", ".css", ".scss", ".vue", ".svelte"})
+UI_DIR_FRONTEND_EXTENSIONS = UI_EXTENSIONS | frozenset(
+    {".ts", ".js", ".mjs", ".cjs", ".dart", ".swift", ".kt", ".kts", ".storyboard", ".xib", ".xml"}
+)
 DESIGN_OR_UI_SKILL_TOKENS = frozenset(
     {
         "huashu-design",
@@ -612,9 +615,10 @@ def extract_plan_paths_and_skills(plan_text: str, root: Path) -> tuple[list[str]
                 seen_skills.add(explicit_tok)
                 skill_tokens.append(explicit_tok)
 
-        if SKILL_SLUG_RE.match(tok) and tok not in seen_skills:
-            seen_skills.add(tok)
-            skill_tokens.append(tok)
+        slug_cand = tok[1:] if tok.startswith("/") else tok
+        if SKILL_SLUG_RE.match(slug_cand) and slug_cand not in seen_skills:
+            seen_skills.add(slug_cand)
+            skill_tokens.append(slug_cand)
 
         path_cand = tok.split(":", 1)[0].strip()
         while path_cand.startswith("./"):
@@ -640,8 +644,12 @@ def _is_ui_or_frontend_path(rel_path: str) -> bool:
     pp = PurePosixPath(low)
     if pp.suffix in UI_EXTENSIONS:
         return True
-    ui_dirs = {"mobile", "web", "frontend", "ui", "extension", "components", "screens", "pages", "design-demos"}
-    return any(part in ui_dirs for part in pp.parts[:-1])
+    if "design-demos" in pp.parts[:-1]:
+        return True
+    ui_dirs = {"mobile", "web", "frontend", "ui", "extension", "components", "screens", "pages"}
+    return pp.suffix in UI_DIR_FRONTEND_EXTENSIONS and any(
+        part in ui_dirs for part in pp.parts[:-1]
+    )
 
 
 def discover_product_and_design_docs(
@@ -772,7 +780,7 @@ def resolve_turn1_skills(
         ext = pp.suffix.lower()
         if ext == ".go":
             has_go = True
-        if ext in UI_EXTENSIONS or _is_ui_or_frontend_path(norm_p):
+        if _is_ui_or_frontend_path(norm_p):
             has_ui = True
         if any(tok in low for tok in MOTION_TOKENS):
             has_motion = True
@@ -922,9 +930,7 @@ def run_pre_code(args: argparse.Namespace) -> int:
             touched_paths.append(rel_p)
 
     doc_paths = discover_product_and_design_docs(root_dir, touched_paths, plan_text)
-    include_design_docs = "direction-approved.md" in plan_text or any(
-        p.name == "direction-approved.md" for p in doc_paths
-    )
+    include_design_docs = any(p.name == "direction-approved.md" for p in doc_paths)
     resolved_skills = resolve_turn1_skills(
         touched_paths,
         plan_skill_tokens,

@@ -77,8 +77,8 @@ Emit one row per matching friction; if a task is backend-only, internal, or a mi
 
 **Table hygiene:** Keep rejected draft quotes in `Before / Baseline` (or `Before / Friction`) and write only the shipped change in `Planned UX Change` / `After`.
 
-### Phase A — Planning & Plan Review (`future-writing-plans` & `plan-review`)
-When a plan touches user-facing forms, onboarding, auth/signup, trials, transfers, pricing, empty states, upgrades, or conversion flows, include `## UX Psychology Decisions` before implementation:
+### Phase A — Design Work, Planning & Plan Review (`huashu-design`, `ui-design`, `future-writing-plans`, `plan-review`)
+Apply this skill alongside [../visual-ui-craft/SKILL.md](../visual-ui-craft/SKILL.md) on every design pass (including all 3 `huashu-design` / `ui-design` directions and prototypes) and whenever a plan touches user-facing forms, onboarding, auth/signup, trials, transfers, pricing, empty states, upgrades, or conversion flows; in plans, include `## UX Psychology Decisions` before implementation:
 
 | Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
 |---|---|---|---|---|
