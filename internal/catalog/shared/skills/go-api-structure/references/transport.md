@@ -9,6 +9,7 @@ Every code block below is a **fragment** copied from
 truth. Read them rather than trusting a quote here to have stayed current.
 
 - [The transport composition root](#the-transport-composition-root)
+- [Swapping HTTP frameworks and the OpenAPI contract](#swapping-http-frameworks-and-the-openapi-contract)
 - [Handlers are closures](#handlers-are-closures)
 - [decode, encode, and why there is no Validator interface](#decode-encode-and-why-there-is-no-validator-interface)
 - [Middleware](#middleware)
@@ -78,6 +79,22 @@ server.
 
 Method patterns (`"POST /users"`) require **Go 1.22+**. On 1.21 and earlier that string parses
 as a host pattern and silently never matches — no error, no panic, just 404s.
+
+## Swapping HTTP frameworks and the OpenAPI contract
+
+This skill uses stdlib `net/http` as its default example, not because frameworks like
+`go.laravel.com`, `chi`, or ConnectRPC are forbidden, but because **the transport choice must
+stay trapped inside `internal/httpapi/`**.
+
+- Keep `api/openapi.yaml` (OpenAPI 3.1) as the contract source of truth for `/api/v1/*`, so
+  web SPAs and mobile apps generate typed clients against the contract rather than coupling to
+  Go handler internals.
+- Keep every route handler thin: decode → validate wire shape/presence → call domain service →
+  map domain errors to HTTP status codes / SSE frames. Never import `pgx`, `database/sql`, AI
+  SDKs (`adk`, `genai`), or mailers in `internal/httpapi/`.
+- **Swap payoff:** Replacing `go.laravel.com` with stdlib `net/http` (or routing one domain
+  prefix such as `/api/v1/plans/*` to an external service behind Traefik/nginx) changes only
+  the transport adapter — zero domain rewrites and zero client breakage.
 
 ## Handlers are closures
 

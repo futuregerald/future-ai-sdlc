@@ -1,7 +1,7 @@
 ---
 name: go-api-structure
-description: Structure Go API and service codebases — package layout, interface-driven dependency direction, and the HTTP edge. Use when starting a Go service, adding a feature or endpoint, deciding which package a file or type belongs in, resolving an import cycle, reviewing Go layout in a PR, or asking "how should I structure my Go project". Also before writing Go that touches a database, HTTP client, cache, queue, or clock, so it lands behind a consumer-declared interface. Covers routing, handlers, middleware placement and order, panic recovery, decoding and validating a JSON body, rejecting oversized input, where wire DTOs live, structured logging with slog, liveness versus readiness health checks; context deadlines, cancellation, ctx-first, WithValue keys; config loading; testing — where tests belong, functional tests, fakes, synctest, race and goroutine-leak detection; and concurrency — worker pools, job queues, bounding concurrency, backpressure, graceful shutdown.
-tags: [go, golang, architecture, best-practices]
+description: Structure Go API and service codebases — idiomatic modular architecture, package layout, consumer-declared interfaces, swappable transport and AI/external capability boundaries, pragmatic event-driven architecture (EDA) with transactional outbox, and the HTTP edge. Use when starting a Go service, adding a feature or endpoint, deciding which package a file or type belongs in, swapping HTTP frameworks or AI engines, deciding whether a workflow needs events vs synchronous CRUD, resolving an import cycle, or reviewing Go layout in a PR. Covers thin HTTP transport shells plus OpenAPI contracts, domain-level capability interfaces with metering decorators, Postgres transactional outbox and River, routing, handlers, middleware, JSON decoding, slog, health probes, context propagation, config, testing, and bounded concurrency.
+tags: [go, golang, architecture, best-practices, modularity, eda]
 ---
 
 # Go API Structure
@@ -104,14 +104,16 @@ user-service/
 │   │   └── service_test.go    #   in-memory fakes, no DB
 │   ├── billing/               # second bounded context, same shape
 │   ├── sqlstore/              # ADAPTER: implements accounts.Store, billing.Store
+│   ├── outbox/                # ADAPTER (when EDA applies): Postgres transactional outbox
 │   ├── payments/              # ADAPTER: implements billing.PaymentGateway (wraps stripe-go)
 │   ├── jobs/                  # CAPABILITY: bounded worker pool (see concurrency.md)
-│   └── httpapi/               # TRANSPORT: router, middleware, handlers, wire DTOs
+│   └── httpapi/               # TRANSPORT: thin shell (net/http, go.laravel.com, chi, ConnectRPC)
 │       ├── server.go
 │       ├── accounts.go        #   handlers + their request/response types
 │       └── middleware.go
+├── api/
+│   └── openapi.yaml           # single source of truth for typed web/mobile clients
 ├── migrations/
-├── openapi.yaml
 ├── Makefile
 └── go.mod
 ```
@@ -149,7 +151,73 @@ one-method interface with exactly one production implementation.
 
 Accept interfaces, return structs — constructors return `*accounts.Service`.
 
-Worked examples, fakes, and cycle-breaking: `references/interfaces.md`.
+Worked examples, fakes, swappable AI/external adapters, and cycle-breaking: `references/interfaces.md`.
+
+## Modular seams: swappable transports and AI/external engines
+
+This modular style **is** idiomatic Go when kept lean — and becomes Java-in-Go "interface soup"
+the moment you copy enterprise layers blindly. Four rules keep it Go:
+
+1. **"Accept interfaces, return structs."** Constructors return concrete types (`*adk.Coach`,
+   `*postgres.GoalRepo`); callers depend on narrow 1–3 method behavior interfaces.
+2. **Consumer-side interfaces, never `internal/ports/`.** Define each interface inside the
+   consuming `internal/<domain>` package — never in a central `ports/` dumping ground mirroring
+   every struct 1:1. Adapters satisfy them implicitly via structural typing.
+3. **Domain-oriented packages, never horizontal layers.** Organize as
+   `internal/{goals,coaching,auth}` — never `controllers/`, `services/`, `repositories/`, `dtos/`.
+4. **Explicit composition root in `cmd/<binary>/main.go`.** Wire every concrete adapter,
+   decorator, domain service, and transport in one readable file with zero DI-framework magic.
+
+Two specific seams pay off disproportionately in modern Go services:
+
+- **Thin HTTP transport shell + OpenAPI 3.1 contract (`api/openapi.yaml` + `internal/httpapi/`):**
+  Keep `internal/httpapi/` strictly as decode → validate shape → call domain → encode JSON/SSE,
+  with zero SQL, AI SDK, or mailer imports. Whether you serve with stdlib `net/http`,
+  `go.laravel.com`, `chi`, or ConnectRPC, confining framework types to `internal/httpapi/`
+  lets you swap the HTTP framework — or strangler-fig one domain prefix to an external service
+  behind a reverse proxy — without rewriting domain logic or generated web/mobile clients.
+- **Domain-level capability interfaces for AI & external engines (+ decorators):**
+  Do **not** wrap a generic low-level `LLMClient` as your primary swap boundary. Agent
+  frameworks (ADK-Go, LangChain/LangGraph, or an external Python agent service) have
+  incompatible internal models for tool loops, state, and memory. Declare narrow **domain
+  capability interfaces** (`ChatCoach`, `PlanGenerator`, `TurnClassifier`) using pure Go
+  domain types — zero vendor SDK types in domain or transport — and wrap them with a thin
+  **decorator** (e.g., `MeteredCoach` writing `usage_ledger` rows) so swapping ADK-Go for a
+  remote HTTP/LangGraph adapter preserves exact billing, telemetry, and invariants.
+
+Full compile-checked example (domain interfaces + decorator, Postgres repo, ADK vs HTTP/LangGraph
+adapters, thin handler, and `main.go` wiring): `references/interfaces.md`.
+
+## Pragmatic Event-Driven Architecture (EDA)
+
+Not every Go service needs events. Default to **synchronous request/response** for ordinary
+CRUD, and introduce events deliberately where asynchronous decoupling earns its keep.
+
+| Use **Synchronous** (do NOT force EDA) | Use **Event-Driven** (and why) |
+|---|---|
+| Simple CRUD APIs with direct request/response | **Load management & backpressure** — absorb traffic bursts without tying up HTTP handlers or exhausting DB/LLM rate limits |
+| Auth, session checks, RBAC enforcement | **Durable event tracking & audit trails** — queryable, append-only history of domain transitions |
+| Interactive writes needing immediate conflict feedback (`409 version_conflict`, optimistic locking) | **Crash-safe retries & dead-letter visibility** — replaces fire-and-forget goroutines that silently lose work on restart/deploy |
+| Live SSE token streaming / low-latency reads | **Multi-consumer async side effects** — emails, async AI jobs, RAG/embedding re-indexing, webhooks, cache invalidation |
+| CRUD state storage (**never** Event Sourcing for ordinary relational entities) | **Strangler-fig external seams** — let an external worker or Python/AI service consume `plan.requested` and publish `plan.ready` |
+
+**Default Go + Postgres implementation — Modular Monolith + Transactional Outbox:**
+
+Do not deploy Kafka, RabbitMQ, or Redis Streams until throughput or cross-team fan-out actually
+demands a separate broker. Use **PostgreSQL itself** as the durable event bus: a `domain_events`
+outbox table woken by `LISTEN/NOTIFY` (or **`riverqueue/river`** on `pgx/v5`), hidden behind a
+narrow consumer-declared `EventPublisher` interface (`Publish` inside `Atomic.InTx`, or
+`PublishTx(ctx, tx, event)`).
+
+- Domain state mutations and event inserts commit **atomically in one Postgres transaction** —
+  eliminating the dual-write bug where the DB commits and the broker publish fails.
+- Survives process restarts with bounded worker concurrency, exponential backoff, dead-letter
+  inspection, and idempotent consumers (`processed_events`).
+- Swappable later to NATS JetStream or Google Pub/Sub by replacing the outbox relay/adapter
+  without touching domain packages.
+
+Full decision matrix, SQL schema, `EventPublisher`, atomic mutation, idempotent outbox worker,
+and `riverqueue/river` notes: `references/events.md`.
 
 ## Where does this file go?
 
@@ -161,8 +229,8 @@ Worked examples, fakes, and cycle-breaking: `references/interfaces.md`.
 | SQL, queries, row scanning, DB structs | `internal/sqlstore/` | `sqlstore` |
 | HTTP handler, decode, encode, status mapping | `internal/httpapi/` | `httpapi` |
 | Request/response DTO | `internal/httpapi/`, beside its handler | `httpapi` |
-| Third-party API client (an adapter — it leaves the process) | `internal/<capability>/` | `payments` |
-| Queue producer/consumer | `internal/eventbus/` | `eventbus` |
+| Third-party API or AI engine adapter (leaves the process) | `internal/<capability>/` or `internal/adapters/<vendor>/` | `payments`, `adk`, `langgraph` |
+| Transactional outbox / event bus producer & worker | `internal/outbox/` or `internal/eventbus/` | `outbox`, `eventbus` |
 | Background work, bounded concurrency, a job queue | `internal/jobs/` | `jobs` |
 | Password hashing, crypto, other in-process capabilities | `internal/<capability>/` | `pwhash` |
 | Env parsing, flags, defaults | `internal/config/` | `config` |
@@ -226,6 +294,10 @@ The red flags below are what none of these can see.
 ## Red flags
 
 - A domain package importing `database/sql`, `net/http`, a driver, or a vendor SDK
+- A central `internal/ports/` mirroring every struct 1:1, or horizontal `controllers/`/`services/`/`repositories/`/`dtos/` packages (Java-in-Go)
+- Wrapping a low-level generic `LLMClient` or leaking vendor SDK / framework types (`adk`, `genai`, `go.laravel.com`) into domain packages
+- Firing in-memory goroutines (`go sendEmail(...)`) for side effects that must survive a deploy or crash — use a transactional outbox (`references/events.md`)
+- Adopting Kafka/RabbitMQ or Event Sourcing for ordinary CRUD state when a Postgres transactional outbox covers durability, load smoothing, and auditability with zero extra containers
 - An interface declared in the same package as its only implementation
 - An interface with one implementation and no test fake
 - `pkg/` at the repo root, or a package named `utils`/`common`/`shared`
@@ -274,16 +346,17 @@ it has not argued for.
 - **Migration tooling.** `golang-migrate`, `atlas`, `goose`.
   [`references/layout.md`](references/layout.md#migrations) states the
   one rule that is not a tooling preference: do not auto-migrate from the API binary at startup.
-- **API contracts and versioning.** OpenAPI, `oapi-codegen`, spec-first versus code-first, and
-  how to version an endpoint. `references/transport.md` covers what a handler does with a
-  request, not how its schema is published or evolved.
+- **OpenAPI codegen tooling and versioning strategy.** Keep `api/openapi.yaml` as the transport
+  contract seam so clients stay decoupled from the HTTP framework; which generator you pick
+  (`oapi-codegen`, `ogen`, `openapi-typescript`) and how you version URLs are project choices.
 
 ## References
 
 | File | When to read |
 |------|-------------|
-| `references/interfaces.md` | Anything crossing a process boundary; deciding whether something deserves an interface; writing fakes; breaking an import cycle |
-| `references/transport.md` | Adding or reviewing an endpoint: routing, handlers, decoding and validating a body, where middleware goes and in what order, panic recovery, request IDs, logging at the edge, tracing, liveness vs readiness, rejecting oversized or hostile input |
+| `references/interfaces.md` | Anything crossing a process boundary; deciding whether something deserves an interface; swappable AI/external capability interfaces + decorators; writing fakes; breaking an import cycle |
+| `references/events.md` | Deciding synchronous CRUD vs event-driven architecture (EDA); load management, durable audit trails, crash-safe retries, Postgres transactional outbox (`domain_events` + `LISTEN/NOTIFY` / `riverqueue/river`), idempotent workers, and swapping to NATS/Pub/Sub |
+| `references/transport.md` | Adding or reviewing an endpoint: routing, swappable HTTP frameworks (`net/http`, `go.laravel.com`, `chi`), handlers, decoding and validating a body, where middleware goes and in what order, panic recovery, request IDs, logging at the edge, tracing, liveness vs readiness, rejecting oversized or hostile input |
 | `example/` | A runnable version of this whole service — `cd example && go test ./... -race -shuffle=on && golangci-lint run`, against the `.golangci.yml` it ships. Read `functional/flow_test.go` for what good tests look like here |
 | `references/concurrency.md` | Running work in the background or in parallel: worker pools, job queues, capping how many run at once, backpressure, draining on shutdown, goroutine leaks, `errgroup` |
 | `references/layout.md` | Standing up or restructuring a service: per-directory contracts, adapter naming, tier growth, `main.go` wiring, config, graceful shutdown, context deadlines/cancellation/values, test placement, and why there is no `pkg/` |
