@@ -6,7 +6,7 @@ tags: [ui, design, prototype, huashu-design, frontend, workflow]
 
 # UI Design — 3-Prototype Interactive Showcase (`/ui-design`)
 
-Generate **3 genuinely different, high-fidelity HTML prototypes of the exact same screen, page, or app** using [`../huashu-design/SKILL.md`](../huashu-design/SKILL.md), bundle them into a **single interactive HTML comparison page (`design-demos/index.html`)**, open that page in the user's browser, and **stop for the user's selection** before writing production UI code.
+Generate **3 genuinely different, high-fidelity HTML prototypes of the exact same screen, page, or app** using [`../huashu-design/SKILL.md`](../huashu-design/SKILL.md) together with **BOTH** [`../visual-ui-craft/SKILL.md`](../visual-ui-craft/SKILL.md) and [`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md), bundle them into a **single interactive HTML comparison page (`design-demos/index.html`)**, open that page in the user's browser, and **stop for the user's selection** before writing production UI code.
 
 ---
 
@@ -29,7 +29,7 @@ Generate **3 genuinely different, high-fidelity HTML prototypes of the exact sam
 
 ### Step 1: Load Point-of-View Brief, Existing Design Context, and Real Assets
 1. Read the confirmed Phase 0 brief (`docs/point-of-view/<slug>.md` or `~/.claude/point-of-view/<slug>.md`), `PRODUCT.md`, `DESIGN.md`, and any existing design tokens/components in the repo.
-2. Read [`../huashu-design/SKILL.md`](../huashu-design/SKILL.md) and [`../visual-ui-craft/SKILL.md`](../visual-ui-craft/SKILL.md).
+2. **Mandatory craft + UX psychology load:** Read [`../huashu-design/SKILL.md`](../huashu-design/SKILL.md), [`../visual-ui-craft/SKILL.md`](../visual-ui-craft/SKILL.md), AND [`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md). Every generated direction (`direction-1-roulette.html`, `direction-2-benchmark.html`, `direction-3-studio.html`) and the final chosen build MUST satisfy all three skills.
 3. If real brands or products appear in the UI, fetch their real logos/assets first per `huashu-design` §1.a (`references/brand-asset-protocol.md`). Never use fake SVG approximations or `Lorem ipsum`.
 4. Write a concise **shared design spec** covering:
    - Target user and primary job-to-be-done (from the Phase 0 brief)
@@ -49,9 +49,10 @@ Spawn 3 parallel sub-agents (or generate sequentially with strict context separa
    - Ask: *"If budget were unlimited, which world-class design studio or designer (e.g., Pentagram, Collins, IDEO, Kenya Hara, Jony Ive, Teenage Engineering, Work & Co) would we hire for this exact user and problem?"*
    - Design from first principles using that studio's signature philosophy and craft details.
 
-**Hard quality rules across all 3 prototypes:**
+**Hard quality rules across all 3 prototypes (`direction-1`, `direction-2`, `direction-3`) AND the final chosen build:**
 - **Structural divergence:** The 3 prototypes MUST have visibly different layout skeletons (e.g., split-pane workbench vs. editorial single-column canvas vs. spatial command deck)—never the same wireframe with 3 color themes.
-- **Readability floor:** Body copy `>= 14px`, labels `>= 12px`, contrast `>= 4.5:1`, and zero `visual-ui-craft` tells (no purple-gradient everything, no emoji icons, no left-border fingernail cards, no default Inter/Roboto display headers).
+- **Mandatory [`../visual-ui-craft/SKILL.md`](../visual-ui-craft/SKILL.md) enforcement:** Zero fingernails (no one-sided left accent borders on rounded cards/rows), zero AI-slop tells (no purple-gradient everything, no rainbow palettes, no pulsing fake status badges, no box-soup cards, no emoji icons, no default Inter/Roboto display headers), plus all 5 positive visual-hierarchy craft rules: value-dominant KPIs (`tabular-nums`), safe text/media separation (never raw text over uncontrolled photos), contained high-opacity neutral icons over variable imagery, imagination-gap real product previews, dual-cue active states, inverse line-height (`1.1–1.3` headings / `1.4–1.7` body), and WCAG AA `>=4.5:1` contrast on body copy and small `10–12px` labels (body `>= 14px`, labels `>= 12px`).
+- **Mandatory [`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md) enforcement:** Apply the 9 in-product UX interaction psychology principles (Smart Defaults, Goal Gradient & Endowed Progress, Reciprocity & Value First, IKEA & Endowment pre-auth investment, Loss Aversion, Contrast Anchoring, Proactive Trial Safety Net, Pre-Action Impact Preview, Actionable Empty States & Lifecycle Density) across all 3 directions and obey all 6 ethical red lines (no confirmshaming dismiss labels, no fake urgency countdowns, like-for-like billing-unit parity, only real endowed progress, no pre-selected recurring subscriptions, no fictitious strikethroughs or unanchored `"Cheaper"` badges, no hover-only essential details).
 - **Interactive:** Tabs switch, modals/drawers open, hover and active states respond.
 
 ### Step 3: Build & Open the Single 3-Prototype Comparison HTML Page (`design-demos/index.html`)
@@ -67,4 +68,4 @@ Combine all 3 prototypes into a single self-contained comparison page at `design
 
 ### Step 4: Stop and Record the User's Choice
 - **Stop your turn** after opening `design-demos/index.html` and presenting a 3-bullet summary of the 3 directions. Never pick a direction on the user's behalf.
-- Once the user selects a direction (or a mix of elements from the 3 prototypes), record the choice verbatim in `direction-approved.md` (and update the Phase 3 implementation plan) before writing production UI code.
+- Once the user selects a direction (or a mix of elements from the 3 prototypes), record the choice verbatim in `direction-approved.md` (and carry both `visual-ui-craft` and `future-ux-psych` commitments into the Phase 3 implementation plan and final build) before writing production UI code.

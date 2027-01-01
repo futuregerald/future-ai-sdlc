@@ -51,6 +51,7 @@ Draft each variant. Hold each one to:
 
 - The page's purpose and the data it has access to.
 - The project's component library / styling system (TailwindCSS, shadcn, MUI, plain CSS, whatever).
+- **Mandatory visual craft + UX psychology baseline:** Apply **BOTH** [`../visual-ui-craft/SKILL.md`](../visual-ui-craft/SKILL.md) (zero fingernails, zero AI-slop tells, value-dominant KPIs, safe text/media separation, contained icons over media, real product previews, dual-cue active states, WCAG AA `>=4.5:1` on small labels) AND [`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md) (9 ethical interaction psychology principles & 6 red lines — no confirmshaming, no fake urgency, billing-unit parity, no pre-selected recurring billing, no hover-only essential details) across every variant.
 - A clear exported component name, e.g. `VariantA`, `VariantB`, `VariantC`.
 
 Variants must be **structurally different** — different layout, different information hierarchy, different primary affordance, not just different colours. Three slightly-tweaked card grids isn't a UI prototype, it's wallpaper. If two drafts come out too similar, redo one with explicit "do not use a card grid" guidance.

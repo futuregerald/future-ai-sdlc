@@ -52,6 +52,12 @@ description: 花叔Design——用HTML做高保真原型、幻灯片、动画、
 
 不适用场景：生产级Web App、SEO网站、需要后端的动态系统——这些不走本 skill。
 
+## 🔴 强制协同规范：设计全流程必载 `visual-ui-craft` + `future-ux-psych`
+
+无论做交互原型、落地页、Dashboard、信息图还是设计变体探索，**所有 3 个初始方向初稿（Phase 4）与选定后的最终设计/原型实现（Phase 6 / Step 6–7）都必须强制同时加载并遵守以下两份规范**：
+1. **[`../visual-ui-craft/SKILL.md`](../visual-ui-craft/SKILL.md)**：零指甲边（严禁圆角卡片/行上的单侧左 accent 边框 `border-left`/`border-l-*`）、零 11 条 AI-slop 套路、严格落实 5 条正向视觉层级工艺准则（数值主导 KPI、`tabular-nums`、文字与不可控图片安全分离、图片上操作图标装入高不透明度中性容器、真实产品界面预览消除想象鸿沟、双线索激活态 + 反比行高 + `10–12px` 小标签 WCAG AA `>=4.5:1` 对比度），并拒绝 5 条反模式。
+2. **[`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md)**：落实 9 条产品内 UX 交互心理学原则（智能默认值、目标梯度与赋予进度、互惠价值先行、IKEA 预授权投入、损失厌恶、对比锚定、主动试用安全网、操作前影响预览、可行动空状态与生命周期密度）并严守 6 条伦理红线（禁止羞辱式关闭文案、禁止虚假倒计时紧迫感、计费周期同口径对比、仅计入真实已完成进度、禁止预勾选订阅/续费、禁止虚构划线原价与无基准「更便宜」角标、禁止仅 hover 可见的关键信息）。
+
 ## 任务路由：一张表定入口
 
 收到任务先扫一遍这张表，确定走哪条线再开工（多信号同时命中按行序叠加）：
@@ -183,7 +189,7 @@ HTML文件的开头先写下你的assumptions + reasoning + placeholders，**尽
 |------|-------------|---------------|
 | 激进紫色渐变 | AI 训练语料里"科技感"的万能公式，出现在 SaaS/AI/web3 每一个落地页 | 品牌本身用紫渐变（如 Linear 某些场景）、或任务就是讽刺/展示这类 slop |
 | Emoji 作图标 | 训练语料里每个 bullet 都配 emoji，是"不够专业就用 emoji 凑"的病 | 品牌本身用（如 Notion），或产品受众是儿童/轻松场景 |
-| 圆角卡片 + 左彩色 border accent | 2020-2024 Material/Tailwind 时期的烂大街组合，已成视觉噪音 | 用户明确要求、或这个组合在品牌 spec 里被保留 |
+| 圆角卡片 + 左彩色 border accent | 2020-2024 Material/Tailwind 时期的烂大街组合，已成视觉噪音 | **绝对禁止（零豁免）**——遵循 `visual-ui-craft` 硬禁令；改用均匀 1px 全周边框、克制色调底或排版/留白层级 |
 | SVG 画 imagery（人脸/场景/物品）| AI 画的 SVG 人物永远五官错位，比例诡异 | **几乎没有**——有图就用真图（Wikimedia/Unsplash/AI 生成），没图就留诚实 placeholder |
 | **CSS 剪影/SVG 手画代替真实产品图** | 生成的就是「通用科技动画」——黑底+橙 accent+圆角长条，任何实体产品都长一样，品牌识别度归零（DJI Pocket 4 实测 2026-04-20）| **几乎没有**——先走核心资产协议找真实产品图；真没有时用 nano-banana-pro 以官方参考图为基底生成；实在不行标诚实 placeholder 告诉用户"产品图待补" |
 | Inter/Roboto/Arial/system fonts 作 display | 太常见，读者看不出这是"有设计的产品"还是"demo 页" | 品牌 spec 明确用这些字体（Stripe 用 Sohne/Inter 变体，但是经过微调的） |
@@ -310,6 +316,7 @@ HTML文件的开头先写下你的assumptions + reasoning + placeholders，**尽
 深呼吸一口，认真想：**假如预算没有上限，世界上最适合为「这个用户、这个产品」做设计的工作室 / 设计师是谁？**（如 Pentagram / Collins / IDEO / Jony Ive / 原研哉 / Stripe 设计团队…按产品调性选）subagent 启用该设计师/工作室的**设计思维与设计哲学**，从头为用户设计。作用：用顶级设计智慧做最契合的定制。
 
 并行执行规范（三个 subagent 共用）：
+- 🔴 **强制双规范校验（三版初稿全部遵守）**：每个 subagent 必须同时加载并严格执行 [`../visual-ui-craft/SKILL.md`](../visual-ui-craft/SKILL.md)（零指甲边、零 11 条 AI-slop 套路、5 条正向视觉层级工艺准则、拒绝 5 条反模式）与 [`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md)（9 条 UX 交互心理学原则 + 6 条伦理红线——无羞辱式关闭、无虚假紧迫感、计费口径一致、无预选订阅、无仅 hover 关键信息），选定方向进入主干深化（Phase 6）后照常遵守
 - 用**用户真实内容**（非 Lorem），三版同内容只换设计逻辑，方便横向对比
 - **三版的布局骨架必须互异**：导航/构图/内容区结构至少一项结构性不同，不许两版共用同一骨架只换色换字体（盲测实锤：共用骨架会被评审一眼识破「换皮」）
 - 🔴 **可读性硬底线（任何风格温度都不豁免，包括「奢侈留白」的安静派）**：正文 ≥14px、标签/注释 ≥12px、正文对比度 ≥4.5:1；留白必须是**构图**（首屏有明确视觉锚点，视线有落点），不是内容缺席。盲测实锤：安静派做过头 = 「大片死白+微缩字号，第一眼像页面渲染坏了」，直接输给普通 baseline
@@ -377,7 +384,7 @@ HTML文件的开头先写下你的assumptions + reasoning + placeholders，**尽
 5. **对齐pass**：HTML里写assumptions+placeholders+reasoning comments。
    🛑 **检查点4：尽早show给用户（哪怕只是灰色方块+标签），等反馈再写组件**。
 6. **Full pass**：填placeholder，做variations，加Tweaks。做到一半再show一次，不要等全做完。
-7. **验证**：用Playwright截图（见 `references/verification.md`），检查控制台错误，发给用户。
+7. **验证**：用Playwright截图（见 `references/verification.md`），检查控制台错误，并逐项复核 [`../visual-ui-craft/SKILL.md`](../visual-ui-craft/SKILL.md)（零指甲边、零 AI-slop、5 条正向视觉层级规则与 `>=4.5:1` 对比度）与 [`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md)（9 条交互心理原则与 6 条伦理红线），发给用户。
    🛑 **检查点5：交付前自己肉眼过一遍浏览器**。AI写的代码经常有interaction bug。
 8. **总结**：极简，只说caveats和next steps。
 9. **（默认）导出视频 · 必带 SFX + BGM**：动画 HTML 的**默认交付形态是带音频的 MP4**，不是纯画面。无声版本等于半成品——用户潜意识感知「画在动但没声音响应」，廉价感的根源就在这里。流水线：
@@ -399,7 +406,7 @@ HTML文件的开头先写下你的assumptions + reasoning + placeholders，**尽
    - **写动画 HTML**：用 `assets/narration_stage.jsx`（NarrationStage + Scene + Cue + useNarration + useSceneFade + **Subtitles**）→ hero 直接放 `<NarrationStage>` 子级，不进 Scene；`<Subtitles />` 默认带（B 站风·深墨字+白光晕，按 timeline.chunks 自动切 ≤12 字短行不跨句号）
    - **录最终 MP4**：`bash scripts/render-narration.sh demo.html --timeline=_narration/timeline.json [--bgm-mood=educational]` → 自动录无声 MP4 + 混入人声 + 可选 BGM
    - **失败模式 #1（必须避免）**：每个 Scene 各自独立 layout + cue 用 fade-up + scene 切换整页 opacity 切换 = **带配音的 PowerPoint** = 质感归零。完整规则见 `references/voiceover-pipeline.md` 头部「铁律」章节。
-10. **（可选）专家评审**：用户若提「评审」「好不好看」「review」「打分」，或你对产出有疑问想主动质检，按 `references/critique-guide.md` 走 5 维度评审——哲学一致性 / 视觉层级 / 细节执行 / 功能性 / 创新性各 0-10 分，输出总评 + Keep（做得好的）+ Fix（严重程度 ⚠️致命 / ⚡重要 / 💡优化）+ Quick Wins（5 分钟能做的前 3 件事）。评审设计不评设计师。
+10. **（可选）专家评审**：用户若提「评审」「好不好看」「review」「打分」，或你对产出有疑问想主动质检，按 `references/critique-guide.md` 走 5 维度评审——哲学一致性 / 视觉层级 / 细节执行 / 功能性 / 创新性各 0-10 分，同时对照 [`../visual-ui-craft/SKILL.md`](../visual-ui-craft/SKILL.md)（反 slop 与 5 条视觉层级工艺）和 [`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md)（交互心理与 6 条伦理红线）做红线核查，输出总评 + Keep（做得好的）+ Fix（严重程度 ⚠️致命 / ⚡重要 / 💡优化）+ Quick Wins（5 分钟能做的前 3 件事）。评审设计不评设计师。
 
 **检查点原则**：碰到🛑就停下，明确告诉用户"我做了X，下一步打算Y，你确认吗？"然后真的**等**。不要说完自己就开始做。
 
