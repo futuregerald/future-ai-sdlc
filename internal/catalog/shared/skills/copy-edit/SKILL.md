@@ -34,8 +34,10 @@ This skill is **optional** (not a mandatory lifecycle gate).
    - Diagnose where cognitive load, unaddressed buyer risk, or weak positioning slows down the user's decision, and propose ethical, concrete interventions.
 
 4. **Audit through Lens 3 — UX Interaction & Decision Psychology (`future-ux-psych`):**
+   - **Lens 2 vs. Lens 3 de-duplication:** Assign concrete form defaults, endowed progress, pre-auth walls, upgrade dark patterns, and add-on unit parity exclusively to Lens 3 (`U1..UN`); spend Lens 2 (`P1..PN`) on complementary buyer/positioning gaps (Social Proof, Authority/Security trust, Jobs to Be Done, Pricing Tier Strategy, Risk Reversal, Switching Costs).
+   - **No cross-lens conflicts:** Never issue conflicting UI recommendations for the same field across `P` and `U` rows.
    - Distinct from Lens 2's buyer/positioning models, audit **concrete in-product UI interaction mechanics** using the 6 `future-ux-psych` principles:
-     1. **Smart Defaults** (pre-fill majority choices + live result count CTA on blank forms)
+     1. **Smart Defaults** (pre-fill majority choices + live result count CTA on search/filter screens, or an active outcome-driven submit CTA on configuration forms — never invent unbacked item counts)
      2. **Goal Gradient & Endowed Progress** (never start onboarding at `0%`; count a real completed step as Step 1)
      3. **Reciprocity & Value First** (deliver real preview value before gating behind signup)
      4. **IKEA & Endowment Effects** (let users configure/build before the cold auth wall; shift `Sign Up` to `Continue`)

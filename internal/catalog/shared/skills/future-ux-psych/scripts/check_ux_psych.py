@@ -112,6 +112,23 @@ REAL_STAKES_RE = re.compile(
     r"\b(?:grace\s+period|billing[- ]cycle|quota|retention\s+(?:cutoff|date|window)|scheduled\s+(?:archive|deletion)|account\s+(?:policy|retention|deletion|archive|quota|expiration))\b",
     re.IGNORECASE,
 )
+CLOCK_RANGE_OR_MERIDIEM_RE = re.compile(
+    r"\b\d{1,2}:\d{2}\s*(?:[-–—]\s*\d{1,2}:\d{2}|[ap]\.?m\.?\b)",
+    re.IGNORECASE,
+)
+MMSS_TIMER_RE = re.compile(r"\b\d{1,2}:\d{2}\b")
+MMSS_URGENCY_CONTEXT_RE = re.compile(
+    r"\b(?:urgency|countdown|timer|expires?|offer)\b",
+    re.IGNORECASE,
+)
+CLAUSE_BOUNDARY_RE = re.compile(
+    r"(\.(?!\d)|[;!?\n]|,(?!\d{3}(?:\D|$))|\s+(?:—|--)\s+|\b(?:with|to|by)\b|\b(?:and|but)\s+(?=(?:show|display|add|use|render|place|keep|include|offer|present)\b))",
+    re.IGNORECASE,
+)
+REJECTION_HEAD_RE = re.compile(
+    r"^[\s*_(\[]*(?:reject(?:s|ed|ing)?|remove(?:s|d|ing)?|replace(?:s|d|ing)?|ban(?:s|ned|ning)?|forbid(?:s|ding|den)?|drop(?:s|ped|ping)?|eliminate(?:s|d|ing)?|avoid(?:s|ed|ing)?|never|no(?!\s+(?:thanks\b|i(?:\b|['’])))|zero)\b\s+\S",
+    re.IGNORECASE,
+)
 
 PRICING_CONTEXT_RE = re.compile(
     r"(?:[$€£]\s*\d|\b(?:price|pricing|plan|plans|purchase|billing|billed|protection|add-?on|warranty|tier|cost|annual|yearly|monthly|subscription|checkout|upgrade)\b)",
@@ -309,26 +326,47 @@ def _has_contrast_unit_mismatch(principle_cell: str, before_cell: str, after_cel
     return False
 
 
+def _strip_rejected_clauses(text: str) -> str:
+    parts = CLAUSE_BOUNDARY_RE.split(text)
+    kept: list[str] = []
+    for idx, part in enumerate(parts):
+        if idx % 2 == 1:
+            kept.append(part)
+        elif not REJECTION_HEAD_RE.match(part):
+            kept.append(part)
+    return "".join(kept)
+
+
+def _has_explicit_mmss_countdown(text: str) -> bool:
+    cleaned = CLOCK_RANGE_OR_MERIDIEM_RE.sub(" ", text)
+    return bool(MMSS_TIMER_RE.search(cleaned) and MMSS_URGENCY_CONTEXT_RE.search(cleaned))
+
+
 def check_after_cell_dark_patterns(
     row_label: str,
     principle_cell: str,
     before_cell: str,
     after_cell: str,
 ) -> list[str]:
+    cleaned_after = _strip_rejected_clauses(after_cell)
     problems: list[str] = []
-    if CONFIRMSHAMING_RE.search(after_cell):
+    if CONFIRMSHAMING_RE.search(cleaned_after):
         problems.append(
             f"{row_label}: confirmshaming dismiss copy detected in After/Planned UX Change cell; use neutral, respectful dismiss copy"
         )
-    if FAKE_URGENCY_RE.search(after_cell) or (URGENCY_RE.search(after_cell) and not REAL_STAKES_RE.search(after_cell)):
+    if (
+        FAKE_URGENCY_RE.search(cleaned_after)
+        or _has_explicit_mmss_countdown(cleaned_after)
+        or (URGENCY_RE.search(cleaned_after) and not REAL_STAKES_RE.search(cleaned_after))
+    ):
         problems.append(
             f"{row_label}: ungrounded urgency/countdown timer detected in After/Planned UX Change cell without verifiable stakes"
         )
-    if FABRICATED_PROGRESS_RE.search(after_cell):
+    if FABRICATED_PROGRESS_RE.search(cleaned_after):
         problems.append(
             f"{row_label}: fabricated/unearned progress detected in After/Planned UX Change cell; count a real completed user action"
         )
-    if _has_contrast_unit_mismatch(principle_cell, before_cell, after_cell):
+    if _has_contrast_unit_mismatch(principle_cell, before_cell, cleaned_after):
         problems.append(
             f"{row_label}: contrast billing unit mismatch detected (recurring monthly price compared as a small percentage of a one-time or annual anchor without matching billing periods)"
         )

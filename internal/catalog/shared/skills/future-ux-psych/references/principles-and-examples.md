@@ -20,8 +20,8 @@ Use this reference when designing or auditing concrete screens. Each section pai
 - **Engineering checklist:**
   - Compute defaults from telemetry or locale/timezone (`Intl.DateTimeFormat().resolvedOptions().timeZone`, next evening slot, `guests = 2`).
   - Render defaults as clearly selected interactive controls (segmented chips, steppers, pills) rather than placeholder grey text that looks unfilled.
-  - Keep every default one-tap editable and surface live match counts before submission.
-- **Ethical boundary:** Never pre-select paid upgrades, recurring billing add-ons, or marketing/privacy opt-ins as defaults. Smart defaults must serve the user's primary intent.
+  - Keep every default one-tap editable and pair with a live result count CTA on search/filter screens, or an active outcome-driven submit CTA on configuration forms — never invent unbacked item counts.
+- **Ethical boundary:** Never pre-select paid upgrades, recurring billing add-ons, marketing/privacy opt-ins, or safety-/alert-suppressing settings (e.g., muting incident alerts via Quiet Hours — default suppression toggles to off / `24/7 active` with one-tap opt-in). Smart defaults must serve the user's primary intent.
 
 ---
 
@@ -128,3 +128,4 @@ Use this reference when designing or auditing concrete screens. Each section pai
       - Annual vs. annual: `"$588/yr ($49/mo) — 31% of your $1,899/yr team plan"`
       - Monthly vs. real incident cost: `"$49/mo (cancel anytime) — covers $399 accidental screen repairs"`
     - Display the full recurring term clearly whenever a subscription add-on sits next to a one-time or annual cart total.
+    - Distinguish annualized value comparison (`$588/yr — 31%`) from actual invoice timing in `Due today` (separate `$1,899/yr` + `$49/mo` recurring line vs. single `$2,487/yr` upfront charge).

@@ -626,3 +626,45 @@ def test_copy_edit_heading_regex_no_polynomial_redos():
     assert elapsed < 0.1
 
 
+def test_clause_scoped_rejection_stripping_for_contrast_and_dark_patterns():
+    rejected_badge_pass = """## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Checkout add-on | Contrast Effect & Anchoring | Standalone $49/mo add-on with draft 'Just 2.6%' of $1,899/yr plan | Reject the `2.6%` unit-mismatch badge. Display $588/yr ($49/mo) — 31.0% of your $1,899/yr annual team plan | Normalizes recurring add-on and primary plan to identical annual billing units transparently |
+"""
+    assert check_ux_psych.check_document(rejected_badge_pass, mode="plan") == []
+
+    sentence_boundary_fail = """## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Checkout add-on | Contrast Effect & Anchoring | Standalone $49/mo backup add-on alongside $1,899/yr annual plan | Reject confirmshaming. Show Just 2.6% of your $1,899/yr plan | Places backup add-on inline beside the annual team plan |
+"""
+    assert problems_matching(check_ux_psych.check_document(sentence_boundary_fail, mode="plan"), "unit mismatch")
+
+    replace_with_fail = """## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Checkout add-on | Contrast Effect & Anchoring | Standalone $49/mo backup add-on alongside $1,899/yr annual plan | Replace standalone step with 'Just 2.6%' badge | Places backup add-on inline beside the annual team plan |
+"""
+    assert problems_matching(check_ux_psych.check_document(replace_with_fail, mode="plan"), "unit mismatch")
+
+
+def test_mmss_countdown_timer_not_excused_by_quota_or_retention():
+    mmss_with_real_stakes = VALID_PLAN.replace(
+        "Show the actual 3 files over quota and real 14-day billing cycle grace period with neutral Keep free plan dismiss",
+        "Show quota retention notice with a 10:00 countdown timer",
+    )
+    found = check_ux_psych.check_document(mmss_with_real_stakes, mode="plan")
+    assert problems_matching(found, "urgency")
+
+    quiet_hours_range = VALID_PLAN.replace(
+        "Pre-select team timezone, weekday cadence, and default role with one-tap edit",
+        "Default alert quiet hours toggle to off (22:00–07:00) and offer one-tap opt-in",
+    )
+    assert check_ux_psych.check_document(quiet_hours_range, mode="plan") == []
+
+
+

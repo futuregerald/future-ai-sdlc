@@ -45,11 +45,11 @@ A single flow with multiple distinct frictions may emit one row per matching pri
 
 | # | Principle | Core UI Mechanic | Primary Guardrail |
 |---|---|---|---|
-| 1 | **Smart Defaults** | Pre-fill the 80% choice (date, quantity, timezone, role) and pair with a live result count CTA (`Search 12 Available Tables`) so users scan-and-adjust instead of deciding from scratch. | Defaults must reflect genuine majority behavior and stay one-tap editable before submit; never pre-check paid add-ons or consent opt-ins. |
+| 1 | **Smart Defaults** | Pre-fill the 80% choice (date, quantity, timezone, role) and pair with a live result count CTA on search/filter screens (`Search 12 Available Tables`), or an active outcome-driven submit CTA on configuration forms — never invent unbacked item counts. | Defaults must reflect genuine majority behavior and stay one-tap editable before submit; never pre-check paid add-ons, consent opt-ins, or safety-/alert-suppressing settings (e.g., muting incident alerts via Quiet Hours — default suppression toggles to off / `24/7 active` with one-tap opt-in). |
 | 2 | **Goal Gradient & Endowed Progress** | Never start onboarding at `0%`. Reframe an already-completed step (account created, template picked, repo connected) as Step 1 (`20%` complete) to create real momentum. | Count only genuine completed user actions; never fabricate fake steps or unearned progress. |
 | 3 | **Reciprocity & Value First** | Deliver a genuinely useful preview (score, top issues, passed checks) before asking for signup, then offer account creation to save or export the full breakdown. | Preview must be real and actionable — never blurred hostage output or empty teaser shells. |
 | 4 | **IKEA & Endowment Effects** | Let visitors configure or build something of their own (profile card, workspace name, theme, first lesson) before the auth wall, shifting the CTA from `Sign Up` to `Continue` to save their work. | Persist pre-auth draft state cleanly (e.g., local storage or session draft) and allow clean exit without retention traps. |
-| 5 | **Loss Aversion & Status Quo Bias** | Frame upgrade or retention prompts around concrete, verifiable stakes the user already owns (actual files over quota, real grace-period date) instead of abstract feature lists. | Pair real stakes with a neutral, respectful dismiss label; ban confirmshaming and fabricated urgency timers. |
+| 5 | **Loss Aversion & Status Quo Bias** | Frame upgrade or retention prompts around concrete, verifiable stakes the user already owns (actual files over quota, real grace-period date) — verify the stated loss matches the exact policy-limited resource — instead of abstract feature lists. | Pair real stakes with a non-paid remediation action (`Export` / `Free up space`) and a neutral, respectful dismiss label; ban confirmshaming and fabricated urgency timers. |
 | 6 | **Contrast Effect & Anchoring** | Place add-ons or upgrades inline beside the primary purchase or comparable cost-of-inaction rather than on an isolated pricing screen. | Compare strictly like-for-like billing units (annual vs. annual, total term vs. one-time) so total cost stays transparent. |
 
 ## Ethical Red Lines (Do / Don't Pairs)
@@ -59,11 +59,12 @@ Three real traps appear frequently in conversion teardowns (including the source
 ### 1. Contrast Billing-Unit Parity
 - **Don't:** Label a recurring `$49/mo` (`$588/yr`) protection add-on as `"Just 2.6%"` of a `$1,899` one-time laptop or `$1,899/yr` annual plan — comparing a monthly fee to an annual or one-time anchor hides a `12×` cost multiplier.
 - **Do:** Normalize both numbers to matching billing periods (`"$588/yr — 31% of your $1,899/yr team plan ($49/mo)"` or `"$199 2-year plan — 10.5% of $1,899"`), or anchor `$49/mo` against a clear single-incident benchmark (`"vs. $399 out-of-warranty screen repair"`).
+- **Invoice timing:** Distinguish annualized value comparison (`$588/yr — 31%`) from actual invoice timing in `Due today` (separate `$1,899/yr` + `$49/mo` recurring line vs. single `$2,487/yr` upfront charge).
 - *What separates them:* Contextual anchoring helps users evaluate relative value; mixed billing periods deceive users about actual spend.
 
 ### 2. Loss Aversion Without Confirmshaming or Fake Urgency
 - **Don't:** Use guilt-tripping dismiss labels (`"I'll risk it"`, `"No thanks, I prefer losing files"`, `"Yes, delete my files"`) or arbitrary countdown timers not backed by an actual account policy.
-- **Do:** Surface real, verifiable stakes (`"3 files over your 15 GB free quota will enter archive on May 14 at billing cycle close"`) paired with a neutral, respectful dismiss CTA (`"Keep free plan"` or `"Not now"`).
+- **Do:** Verify the stated loss matches the exact policy-limited resource, surface real verifiable stakes (`"3 files over your 15 GB free quota will enter archive on May 14 at billing cycle close"`), and pair them with a non-paid remediation action (`"Export"` / `"Free up space"`) plus a neutral, respectful dismiss CTA (`"Keep free plan"` or `"Not now"`).
 - *What separates them:* Honest loss framing informs users of real consequences; confirmshaming and fake timers manufacture anxiety and erode trust.
 
 ### 3. Real Endowed Progress vs. Fabricated Progress
@@ -72,6 +73,8 @@ Three real traps appear frequently in conversion teardowns (including the source
 - *What separates them:* Counting real completed work honors the user's effort; fake progress signals manipulative UI.
 
 ## Dual-Phase Workflow Protocols
+
+**Table hygiene:** Keep rejected draft quotes in `Before / Baseline` (or `Before / Friction`) and write only the shipped change in `Planned UX Change` / `After`.
 
 ### Phase A — Planning & Plan Review (`future-writing-plans` & `plan-review`)
 When a plan touches user-facing forms, onboarding, auth/signup, pricing, upgrades, or conversion flows, include a `## UX Psychology Decisions` section before implementation:
@@ -87,6 +90,8 @@ During `plan-review`, flag missing `## UX Psychology Decisions` on user-facing c
 
 ### Phase B — `/copy-edit` Audits (Lens 3)
 When invoked from [`../copy-edit/SKILL.md`](../copy-edit/SKILL.md), run Lens 3 alongside Copywriting (Lens 1) and Marketing Psychology (Lens 2) and emit `## 4. UX Interaction & Decision Psychology Suggestions` with sequential IDs (`U1`, `U2`, ...), `Location / Flow Step`, `UX Principle`, `Before / Friction`, `After / Suggested Change`, and a substantive `Ethical Check` column.
+- **Lens 2 vs. Lens 3 de-duplication:** Assign concrete form defaults, endowed progress, pre-auth walls, upgrade dark patterns, and add-on unit parity exclusively to Lens 3 (`U1..UN`), spending Lens 2 (`P1..PN`) on complementary buyer/positioning gaps (Social Proof, Authority/Security trust, Jobs to Be Done, Pricing Tier Strategy, Risk Reversal, Switching Costs).
+- **No cross-lens conflicts:** Never issue conflicting UI recommendations for the same field across `P` and `U` rows.
 
 ### Deterministic Self-Check
 Whenever shell access is available, run the bundled validator against your plan or `/copy-edit` report and fix every reported issue before finalizing:
