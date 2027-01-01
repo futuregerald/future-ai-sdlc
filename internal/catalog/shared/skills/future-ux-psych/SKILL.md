@@ -1,6 +1,6 @@
 ---
 name: future-ux-psych
-description: Apply six practical in-product UX interaction psychology principles (Smart Defaults, Goal Gradient and Endowed Progress, Reciprocity and Value First, IKEA and Endowment pre-auth investment, Loss Aversion and Status Quo Bias, Contrast Effect and Anchoring) with strict ethical red lines during implementation planning, plan review, and /copy-edit audits. Use whenever designing, planning, reviewing, or auditing user-facing forms, onboarding flows, signup or auth walls, upgrade modals, retention prompts, pricing tables, or checkout add-ons.
+description: Apply nine practical in-product UX interaction psychology principles (Smart Defaults, Goal Gradient and Endowed Progress, Reciprocity and Value First, IKEA and Endowment pre-auth investment, Loss Aversion and Status Quo Bias, Contrast Effect and Anchoring, Proactive Trial and Commitment Safety Net, Pre-Action Impact Preview and Evaluative Ease, Actionable Empty States and Lifecycle Density) with strict ethical red lines during implementation planning, plan review, and /copy-edit audits. Use whenever designing, planning, reviewing, or auditing user-facing forms, onboarding, signup walls, trials, transfers, pricing, empty states, or upgrade flows.
 author: Gerald Onyango
 tags: [ux, psychology, design, planning, conversion]
 ---
@@ -9,24 +9,24 @@ tags: [ux, psychology, design, planning, conversion]
 
 ## What good output looks like
 
-- **For product engineers, designers, and reviewers:** every chosen principle maps to a specific UI step or component, names the exact baseline friction, specifies the concrete interaction or copy change (including state/persistence mechanics), and documents a substantive ethical check proving the pattern respects user autonomy.
-- **The generic default to prevent:** dumping abstract psychology buzzwords ("reduce friction", "use anchoring") with no component-level spec, or blindly copying manipulative dark patterns (confirmshaming dismiss buttons, fabricated countdowns, or deceptive monthly-vs-one-time percentage anchors).
-- **The detail a careless version misses:** verifying that the ethical red line still holds when a real user clicks Dismiss, inspects the total annualized cost, or checks whether a progress bar reflects work they actually did.
+- **For engineers, designers, and reviewers:** every principle maps to a specific UI step/component, names baseline friction, specifies the interaction, state, and copy change, and documents a substantive ethical check proving user autonomy.
+- **Generic default to prevent:** dumping abstract buzzwords ("reduce friction", "use anchoring") without a component spec, or copying dark patterns (confirmshaming, fake timers, pre-selected subscriptions, fictitious strikethroughs, mixed billing-unit anchors).
+- **Detail a careless version misses:** verifying the ethical red line holds when a real user clicks Dismiss, checks total annualized spend, tests keyboard/touch access, or opens an empty workspace.
 
-**Scope vs. [`marketing-psychology`](../marketing-psychology/SKILL.md):** `marketing-psychology` covers high-level positioning, messaging, and pricing strategy across 70+ broad mental models; `future-ux-psych` covers **concrete in-product UI interaction mechanics** (forms, onboarding, pre-auth walls, upgrade modals, cart add-ons) with visual before/after specs and enforceable ethical boundaries.
+**Scope vs. [`marketing-psychology`](../marketing-psychology/SKILL.md):** `marketing-psychology` covers positioning and pricing strategy across 70+ broad mental models; `future-ux-psych` covers **concrete in-product UI interaction mechanics** with visual before/after specs and enforceable ethical boundaries.
 
 ## Decision Tree: Which Principle Fits This Screen?
 
 Walk the questions in order for each user-facing flow or screen in scope:
 
 ```text
-Multi-field form, filter, booking, or setup screen with blank inputs?
+Multi-field form, filter, booking, or setup screen with blank inputs or hidden controls?
   → 1. Smart Defaults
 
 Multi-step onboarding, checklist, or profile completion starting at 0%?
   → 2. Goal Gradient & Endowed Progress
 
-Tool, analyzer, calculator, or free utility gating output behind signup?
+Tool, analyzer, catalog, or free utility gating output or previews behind signup/clicks?
   → 3. Reciprocity & Value First
 
 Cold signup wall (Email / Password / Sign Up) before the user creates anything?
@@ -35,66 +35,62 @@ Cold signup wall (Email / Password / Sign Up) before the user creates anything?
 Upgrade, retention, or renewal prompt where users reflexively tap "Maybe Later"?
   → 5. Loss Aversion & Status Quo Bias (subject to Ethical Red Lines below)
 
-Standalone add-on, protection plan, or tier price shown in isolation?
-  → 6. Contrast Effect & Anchoring (subject to Unit-Parity Red Line below)
+Standalone add-on, subscription toggle, bundle, or tier price shown in isolation?
+  → 6. Contrast Effect & Anchoring (subject to Ethical Red Lines below)
+
+Free trial, paywall, or subscription commitment triggering hidden-charge fear?
+  → 7. Proactive Trial & Commitment Safety Net
+
+Transfer, checkout, booking, or destructive action with uncomputed final impact?
+  → 8. Pre-Action Impact Preview & Evaluative Ease
+
+Blank first-run screen, empty search, or static dashboard across user lifecycle stages?
+  → 9. Actionable Empty States & Lifecycle Density
 ```
 
-A single flow with multiple distinct frictions may emit one row per matching principle; if a task is backend-only, internal, or a minor UI tweak with none of these six frictions, emit `N/A — <reason >=4 words>`.
+Emit one row per matching friction; if a task is backend-only, internal, or a minor UI tweak with none of these nine frictions, emit `N/A — <reason >=4 words>`.
 
-## The 6 Principles at a Glance
+## The 9 Principles at a Glance
 
 | # | Principle | Core UI Mechanic | Primary Guardrail |
 |---|---|---|---|
-| 1 | **Smart Defaults** | Pre-fill the 80% choice (date, quantity, timezone, role) and pair with a live result count CTA on search/filter screens (`Search 12 Available Tables`), or an active outcome-driven submit CTA on configuration forms — never invent unbacked item counts. | Defaults must reflect genuine majority behavior and stay one-tap editable before submit; never pre-check paid add-ons, consent opt-ins, or safety-/alert-suppressing settings (e.g., muting incident alerts via Quiet Hours — default suppression toggles to off / `24/7 active` with one-tap opt-in). |
-| 2 | **Goal Gradient & Endowed Progress** | Never start onboarding at `0%`. Reframe an already-completed step (account created, template picked, repo connected) as Step 1 (`20%` complete) to create real momentum. | Count only genuine completed user actions; never fabricate fake steps or unearned progress. |
-| 3 | **Reciprocity & Value First** | Deliver a genuinely useful preview (score, top issues, passed checks) before asking for signup, then offer account creation to save or export the full breakdown. | Preview must be real and actionable — never blurred hostage output or empty teaser shells. |
-| 4 | **IKEA & Endowment Effects** | Let visitors configure or build something of their own (profile card, workspace name, theme, first lesson) before the auth wall, shifting the CTA from `Sign Up` to `Continue` to save their work. | Persist pre-auth draft state cleanly (e.g., local storage or session draft) and allow clean exit without retention traps. |
-| 5 | **Loss Aversion & Status Quo Bias** | Frame upgrade or retention prompts around concrete, verifiable stakes the user already owns (actual files over quota, real grace-period date) — verify the stated loss matches the exact policy-limited resource — instead of abstract feature lists. | Pair real stakes with a non-paid remediation action (`Export` / `Free up space`) and a neutral, respectful dismiss label; ban confirmshaming and fabricated urgency timers. |
-| 6 | **Contrast Effect & Anchoring** | Place add-ons or upgrades inline beside the primary purchase or comparable cost-of-inaction rather than on an isolated pricing screen. | Compare strictly like-for-like billing units (annual vs. annual, total term vs. one-time) so total cost stays transparent. |
+| 1 | **Smart Defaults** | Pre-fill the 80% choice; expose `<=5` chips/`N+` or presets + `"Other"`; use a single scrollable filter sheet, direct numeric inputs for frequent exact logging vs. sliders + keyboard fallback for one-time setup, inline currency chip, and optional derived-constraint mapping. Pair with a live result count CTA on search/filter screens or active outcome CTA on config forms. | Reflect genuine majority behavior and keep every default one-tap editable; never pre-select paid add-ons, recurring `Subscribe & Save`, consent opt-ins, or alert-suppressing settings. |
+| 2 | **Goal Gradient & Endowed Progress** | Start onboarding from a real completed step (`20%` complete — e.g., account created, repo connected) instead of `0%`. | Count only genuine completed user actions; never fabricate fake steps or unearned progress. |
+| 3 | **Reciprocity & Value First** | Deliver a real actionable preview and real interior previews before signup; open on a curated immediate content slice instead of teaser banners; show inline/focus-accessible sensory descriptors. | Preview must be genuinely useful — never blurred hostage output, empty teaser shells, or hover-only essential details. |
+| 4 | **IKEA & Endowment Effects** | Move lightweight creation ahead of auth, keep the user's prior choice pinned visibly during selection, persist draft state cleanly, and shift CTA from `Sign Up` to `Continue`. | Clearly label that an account saves work; allow clean exit without unexpected paywalls or retention traps. |
+| 5 | **Loss Aversion & Status Quo Bias** | Frame upgrade or retention prompts around concrete, verifiable policy stakes the user already owns instead of abstract feature lists. | Pair real stakes with a non-paid export/remediation path and neutral dismiss label; ban confirmshaming and fake timers. |
+| 6 | **Contrast Effect & Anchoring** | Place add-ons inline beside the primary purchase; show side-by-side One-Time vs. Subscribe cards (One-Time/unselected default) and progressive one-time bundles showing upfront `Due today`. | Enforce strict like-for-like billing unit parity; ban fictitious strikethrough reference prices and unanchored `"Cheaper"` badges. |
+| 7 | **Proactive Trial & Commitment Safety Net** | Show a `"How your free trial works"` 3-step `Today / Day 5 reminder / Day 7 charge` timeline, quantified effort (`"Start in 2 taps"`), and specific inline risk-reversal deadline under CTA (`"Free cancellation before Mar 26"`). | Reminder must genuinely fire, cancellation must be self-serve, and recurring post-trial charge must sit above the fold. |
+| 8 | **Pre-Action Impact Preview & Evaluative Ease** | Show live computed post-action state (`"New balance: £778.41"`), explicit `From → To` switcher, full calculated total inside CTA (`"Reserve · €445 total"`), single point-estimate prices when predictable, and visual entity recognition anchors (photo/logo/muted monogram + masked ID). | Include real fees and FX spread; label variable costs `"Est."`; never hide mandatory surcharges until final confirm. |
+| 9 | **Actionable Empty States & Lifecycle Density** | Open zero states with an outcome headline, 2–3 concrete next steps, and 1 primary CTA; show a curated content slice on open, zero-query search recents with 1-tap clear, and 3-tier adaptive home (`New → Repeat → Power`). | Keep core navigation landmarks stable across lifecycle tiers so muscle memory never breaks as density increases. |
 
-## Ethical Red Lines (Do / Don't Pairs)
+## Ethical Red Lines (6 Non-Negotiable Traps)
 
-Three real traps appear frequently in conversion teardowns (including the source examples). Enforce these lines every time:
-
-### 1. Contrast Billing-Unit Parity
-- **Don't:** Label a recurring `$49/mo` (`$588/yr`) protection add-on as `"Just 2.6%"` of a `$1,899` one-time laptop or `$1,899/yr` annual plan — comparing a monthly fee to an annual or one-time anchor hides a `12×` cost multiplier.
-- **Do:** Normalize both numbers to matching billing periods (`"$588/yr — 31% of your $1,899/yr team plan ($49/mo)"` or `"$199 2-year plan — 10.5% of $1,899"`), or anchor `$49/mo` against a clear single-incident benchmark (`"vs. $399 out-of-warranty screen repair"`).
-- **Invoice timing:** Distinguish annualized value comparison (`$588/yr — 31%`) from actual invoice timing in `Due today` (separate `$1,899/yr` + `$49/mo` recurring line vs. single `$2,487/yr` upfront charge).
-- *What separates them:* Contextual anchoring helps users evaluate relative value; mixed billing periods deceive users about actual spend.
-
-### 2. Loss Aversion Without Confirmshaming or Fake Urgency
-- **Don't:** Use guilt-tripping dismiss labels (`"I'll risk it"`, `"No thanks, I prefer losing files"`, `"Yes, delete my files"`) or arbitrary countdown timers not backed by an actual account policy.
-- **Do:** Verify the stated loss matches the exact policy-limited resource, surface real verifiable stakes (`"3 files over your 15 GB free quota will enter archive on May 14 at billing cycle close"`), and pair them with a non-paid remediation action (`"Export"` / `"Free up space"`) plus a neutral, respectful dismiss CTA (`"Keep free plan"` or `"Not now"`).
-- *What separates them:* Honest loss framing informs users of real consequences; confirmshaming and fake timers manufacture anxiety and erode trust.
-
-### 3. Real Endowed Progress vs. Fabricated Progress
-- **Don't:** Pre-fill a progress bar with invented steps (`"Account initialized"`, `"AI warmed up"`) to show an artificial `25%` before the user has acted.
-- **Do:** Count a real step the user genuinely completed (`Step 1 of 5: Account created — 20% complete`, or `Step 1 of 4: Repository selected`).
-- *What separates them:* Counting real completed work honors the user's effort; fake progress signals manipulative UI.
+1. **Contrast Billing-Unit Parity:** Never label a monthly fee (`$49/mo`) as `"Just 2.6%"` of a `$1,899` one-time or annual price (`12×` distortion). Normalize to matching units (`"$588/yr — 31% of $1,899/yr ($49/mo)"`) and separate annualized comparison from actual `Due today` invoice timing.
+2. **Loss Aversion Without Confirmshaming or Fake Urgency:** Ban guilt-tripping dismisses (`"I'll risk it"`, `"Yes, delete my files"`) and arbitrary countdowns. Ground deadlines in real account policy, add non-paid remediation (`Export` / `Free up space`), and use neutral dismiss labels (`Keep free plan`).
+3. **Real Endowed Progress vs. Fabricated Progress:** Never invent unearned steps (`"Account initialized"`). Count only real completed actions (`Step 1 of 5: Account created — 20%`).
+4. **No Pre-Selected Subscriptions / Default-Off Recurring Billing:** Never pre-select `Subscribe & Save`, auto-renew add-ons, or paid tiers. Default side-by-side cards to One-Time or unselected so recurring consent is explicit.
+5. **No Fictitious Strikethroughs or Unanchored `"Cheaper"` Badges:** Only show strikethrough prices backed by verifiable prior/regular price provenance, and never show bare `"Cheaper"` badges without a disclosed comparative baseline.
+6. **No Hover-Only Essential Info & Maintain `>=4.5:1` Text Contrast:** Never trap essential pricing, sensory, or policy details inside hover-only tooltips; expose them inline or via focus/tap disclosure, keeping normal text `>=4.5:1` WCAG AA (`>=3:1` for large text or non-text UI components only).
 
 ## Dual-Phase Workflow Protocols
 
 **Table hygiene:** Keep rejected draft quotes in `Before / Baseline` (or `Before / Friction`) and write only the shipped change in `Planned UX Change` / `After`.
 
 ### Phase A — Planning & Plan Review (`future-writing-plans` & `plan-review`)
-When a plan touches user-facing forms, onboarding, auth/signup, pricing, upgrades, or conversion flows, include a `## UX Psychology Decisions` section before implementation:
+When a plan touches user-facing forms, onboarding, auth/signup, trials, transfers, pricing, empty states, upgrades, or conversion flows, include `## UX Psychology Decisions` before implementation:
 
 | Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
 |---|---|---|---|---|
-| `<screen or flow>` | `<1 of 6 canonical principles>` | `<current friction or blank state>` | `<concrete UI, copy, and state change>` | `<substantive >=4-word check verifying user autonomy and unit parity>` |
+| `<screen or flow>` | `<1 of 9 canonical principles>` | `<current friction or blank state>` | `<concrete UI, copy, and state change>` | `<substantive >=4-word check verifying user autonomy and unit parity>` |
 
-For non-UI, backend-only, or pure-refactor plans, include:
-`N/A — <reason (>=4 words explaining why no user-facing flow is affected)>`
-
-During `plan-review`, flag missing `## UX Psychology Decisions` on user-facing conversion/onboarding/pricing plans or any planned dark pattern (confirmshaming, fake urgency, unit mismatch, fabricated progress) before code is written.
+Non-UI or pure-refactor plans emit: `N/A — <reason (>=4 words explaining why no user-facing flow is affected)>`. During `plan-review`, flag missing `## UX Psychology Decisions` or any planned dark pattern above before code is written.
 
 ### Phase B — `/copy-edit` Audits (Lens 3)
-When invoked from [`../copy-edit/SKILL.md`](../copy-edit/SKILL.md), run Lens 3 alongside Copywriting (Lens 1) and Marketing Psychology (Lens 2) and emit `## 4. UX Interaction & Decision Psychology Suggestions` with sequential IDs (`U1`, `U2`, ...), `Location / Flow Step`, `UX Principle`, `Before / Friction`, `After / Suggested Change`, and a substantive `Ethical Check` column.
-- **Lens 2 vs. Lens 3 de-duplication:** Assign concrete form defaults, endowed progress, pre-auth walls, upgrade dark patterns, and add-on unit parity exclusively to Lens 3 (`U1..UN`), spending Lens 2 (`P1..PN`) on complementary buyer/positioning gaps (Social Proof, Authority/Security trust, Jobs to Be Done, Pricing Tier Strategy, Risk Reversal, Switching Costs).
-- **No cross-lens conflicts:** Never issue conflicting UI recommendations for the same field across `P` and `U` rows.
+When invoked from [`../copy-edit/SKILL.md`](../copy-edit/SKILL.md), emit `## 4. UX Interaction & Decision Psychology Suggestions` with sequential IDs (`U1`, `U2`, ...), `Location / Flow Step`, `UX Principle`, `Before / Friction`, `After / Suggested Change`, and substantive `Ethical Check`. Assign concrete UI interaction mechanics to Lens 3 (`U1..UN`) and complementary buyer/positioning gaps to Lens 2 (`P1..PN`) with zero conflicting advice on the same field.
 
 ### Deterministic Self-Check
-Whenever shell access is available, run the bundled validator against your plan or `/copy-edit` report and fix every reported issue before finalizing:
+Run the bundled validator against every plan or `/copy-edit` report and fix all reported issues:
 
 ```bash
 python3 scripts/check_ux_psych.py --mode plan <plan-file>
@@ -103,9 +99,11 @@ python3 scripts/check_ux_psych.py --mode copy-edit <report-file>
 
 ## Bundled References (Read On Demand)
 
-- [references/principles-and-examples.md](references/principles-and-examples.md) — Read when designing or auditing specific UI screens to inspect all 6 principles, research grounding, concrete UI implementation mechanics, ethical corrections, and all 12 before/after screenshots (`assets/01-smart-defaults-before.png` through `assets/06-contrast-effect-after.png`).
-- [references/worked-examples.md](references/worked-examples.md) — Read when formatting a complete Plan `## UX Psychology Decisions` table or `/copy-edit` Section 4 output that passes `scripts/check_ux_psych.py`.
+- [references/principles-and-examples.md](references/principles-and-examples.md) — Read when designing/auditing forms, onboarding, value gates, pre-auth walls, upgrade modals, or add-on pricing (Principles #1–#6 + 12 screenshots `01`–`06`).
+- [references/extended-principles.md](references/extended-principles.md) — Read when designing/auditing trial paywalls, transfers/checkouts, empty states, adaptive dashboards, or input control fit (Principles #7–#9 + 6 screenshots `07`–`09` + control-task-fit matrix).
+- [references/visual-hierarchy-checklist.md](references/visual-hierarchy-checklist.md) — Read during UI review or frontend craft checks for 5 `no-slop-ui`-aligned hierarchy rules and the 9 rejected teardown traps.
+- [references/worked-examples.md](references/worked-examples.md) — Read when formatting a Plan `## UX Psychology Decisions` table or `/copy-edit` Section 4 output validated by `scripts/check_ux_psych.py`.
 
 ---
 
-Adapted from uxpeak, "The UX Psychology Behind Apps People Can't Stop Using", YouTube, 2026 — https://youtu.be/2TlIg3VokY8
+Adapted from uxpeak, "The UX Psychology Behind Apps People Can't Stop Using", YouTube, 2026 — https://youtu.be/2TlIg3VokY8, plus the audited 2024–2026 uxpeak UI teardown series.

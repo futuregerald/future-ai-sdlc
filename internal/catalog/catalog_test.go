@@ -1965,6 +1965,12 @@ func TestFutureUXPsychCatalogInvariants(t *testing.T) {
 		"05-loss-aversion-after.png",
 		"06-contrast-effect-before.png",
 		"06-contrast-effect-after.png",
+		"07-trial-safety-net-before.png",
+		"07-trial-safety-net-after.png",
+		"08-pre-action-preview-before.png",
+		"08-pre-action-preview-after.png",
+		"09-actionable-empty-state-before.png",
+		"09-actionable-empty-state-after.png",
 	}
 	pngMagic := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
 	for _, name := range expectedAssets {
@@ -1994,7 +2000,12 @@ func TestFutureUXPsychCatalogInvariants(t *testing.T) {
 	}
 
 	totalLines := len(skillLines)
-	for _, refName := range []string{"principles-and-examples.md", "worked-examples.md"} {
+	for _, refName := range []string{
+		"principles-and-examples.md",
+		"extended-principles.md",
+		"visual-hierarchy-checklist.md",
+		"worked-examples.md",
+	} {
 		refBytes, err := fs.ReadFile(FS, path.Join("shared/skills/future-ux-psych/references", refName))
 		if err != nil {
 			t.Fatalf("reading future-ux-psych/references/%s: %v", refName, err)
@@ -2011,6 +2022,13 @@ func TestFutureUXPsychCatalogInvariants(t *testing.T) {
 		"ux peak " + "plus",
 		"uxpeak" + "20",
 		"ux peak " + "20",
+		"play" + "book50",
+		"play" + "book15",
+		"rede" + "sign25",
+		"love" + "uxpeak40",
+		"level" + "up40",
+		"vip " + "60",
+		"pride" + "50",
 	}
 	if err := fs.WalkDir(FS, "shared/skills/future-ux-psych", func(p string, d fs.DirEntry, wErr error) error {
 		if wErr != nil || d.IsDir() {
@@ -2039,17 +2057,29 @@ func TestFutureUXPsychCatalogInvariants(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			inTriple := false
+			tripleDelim := ""
 			for idx, line := range strings.Split(string(b), "\n") {
 				if idx == 0 && strings.HasPrefix(line, "#!") {
 					continue
 				}
 				trimmed := strings.TrimSpace(line)
-				if !inTriple && strings.HasPrefix(trimmed, "#") {
+				if tripleDelim == "" && strings.HasPrefix(trimmed, "#") {
 					t.Errorf("%s:%d starts with forbidden # comment: %q", p, idx+1, line)
 				}
-				if strings.Count(line, `"""`)%2 == 1 {
-					inTriple = !inTriple
+				if tripleDelim == "" {
+					dblIdx := strings.Index(line, `"""`)
+					sglIdx := strings.Index(line, `'''`)
+					if dblIdx >= 0 && (sglIdx < 0 || dblIdx < sglIdx) {
+						if strings.Count(line, `"""`)%2 == 1 {
+							tripleDelim = `"""`
+						}
+					} else if sglIdx >= 0 {
+						if strings.Count(line, `'''`)%2 == 1 {
+							tripleDelim = `'''`
+						}
+					}
+				} else if strings.Count(line, tripleDelim)%2 == 1 {
+					tripleDelim = ""
 				}
 			}
 		}
@@ -2131,6 +2161,8 @@ func TestFutureUXPsychCatalogInvariants(t *testing.T) {
 	for _, p := range []string{
 		"shared/skills/future-ux-psych/SKILL.md",
 		"shared/skills/future-ux-psych/references/principles-and-examples.md",
+		"shared/skills/future-ux-psych/references/extended-principles.md",
+		"shared/skills/future-ux-psych/references/visual-hierarchy-checklist.md",
 		"shared/skills/future-ux-psych/references/worked-examples.md",
 		"shared/skills/copy-edit/SKILL.md",
 		"claude/commands/copy-edit.md",

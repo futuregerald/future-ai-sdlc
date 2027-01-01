@@ -16,7 +16,7 @@ MAX_PNG_WIDTH = 700
 MIN_PNG_HEIGHT = 750
 MAX_PNG_HEIGHT = 1150
 
-EXPECTED_ASSETS = (
+PRINCIPLES_ASSETS = (
     "01-smart-defaults-before.png",
     "01-smart-defaults-after.png",
     "02-goal-gradient-before.png",
@@ -31,12 +31,37 @@ EXPECTED_ASSETS = (
     "06-contrast-effect-after.png",
 )
 
+EXTENDED_ASSETS = (
+    "07-trial-safety-net-before.png",
+    "07-trial-safety-net-after.png",
+    "08-pre-action-preview-before.png",
+    "08-pre-action-preview-after.png",
+    "09-actionable-empty-state-before.png",
+    "09-actionable-empty-state-after.png",
+)
+
+EXPECTED_ASSETS = PRINCIPLES_ASSETS + EXTENDED_ASSETS
+
+REQUIRED_REFERENCES = (
+    "principles-and-examples.md",
+    "extended-principles.md",
+    "visual-hierarchy-checklist.md",
+    "worked-examples.md",
+)
+
 BANNED_AD_TERMS = (
     "mob" + "bin",
     "uxpeak" + "+",
     "ux peak " + "plus",
     "uxpeak" + "20",
     "ux peak " + "20",
+    "play" + "book50",
+    "play" + "book15",
+    "rede" + "sign25",
+    "love" + "uxpeak40",
+    "level" + "up40",
+    "vip " + "60",
+    "pride" + "50",
 )
 
 BANNED_SCAN_SUFFIXES = {".md", ".txt", ".py", ".sh", ".yaml", ".yml", ".json", ".html"}
@@ -56,6 +81,9 @@ CANONICAL_PRINCIPLE_PATTERNS = (
     re.compile(r"\b(?:ikea|endowment)\b", re.IGNORECASE),
     re.compile(r"\b(?:loss\s+aversion|status\s+quo)\b", re.IGNORECASE),
     CONTRAST_PRINCIPLE_RE,
+    re.compile(r"\b(?:proactive\s+trial|trial\s+(?:(?:&|and)\s+commitment\s+)?safety\s+net|commitment\s+safety\s+net)\b", re.IGNORECASE),
+    re.compile(r"\b(?:pre[- ]action\s+(?:impact\s+)?preview|impact\s+preview|evaluative\s+ease|recognition\s+anchors?)\b", re.IGNORECASE),
+    re.compile(r"\b(?:actionable\s+empty\s+states?|empty\s+states?|lifecycle\s+density)\b", re.IGNORECASE),
 )
 
 PLAN_HEADING_RE = re.compile(r"^##\s+UX\s+Psychology\s+Decisions\b", re.IGNORECASE)
@@ -122,11 +150,14 @@ MMSS_URGENCY_CONTEXT_RE = re.compile(
     re.IGNORECASE,
 )
 CLAUSE_BOUNDARY_RE = re.compile(
-    r"(\.(?!\d)|[;!?\n]|,(?!\d{3}(?:\D|$))|\s+(?:—|--)\s+|\b(?:with|to|by)\b|\b(?:and|but)\s+(?=(?:show|display|add|use|render|place|keep|include|offer|present)\b))",
+    r"(\.(?!\d)|[;!?\n]|,(?!\d{3}(?:\D|$))|\s+(?:—|--)\s+|\b(?:with|to|by)\b|"
+    r"\b(?:and|but)\s+(?=(?:show|display|add|use|render|place|keep|include|offer|present|"
+    r"pre[- ]?select|pre[- ]?check|default|auto[- ]?select|set|enable|put|hide|reveal|"
+    r"attach|apply|introduce|label|mark|trigger|turn|switch|highlight)\b))",
     re.IGNORECASE,
 )
 REJECTION_HEAD_RE = re.compile(
-    r"^[\s*_(\[]*(?:reject(?:s|ed|ing)?|remove(?:s|d|ing)?|replace(?:s|d|ing)?|ban(?:s|ned|ning)?|forbid(?:s|ding|den)?|drop(?:s|ped|ping)?|eliminate(?:s|d|ing)?|avoid(?:s|ed|ing)?|never|no(?!\s+(?:thanks\b|i(?:\b|['’])))|zero)\b\s+\S",
+    r"^[\s*_(\[]*(?:reject(?:s|ed|ing)?|remove(?:s|d|ing)?|replace(?:s|d|ing)?|ban(?:s|ned|ning)?|forbid(?:s|ding|den)?|drop(?:s|ped|ping)?|eliminate(?:s|d|ing)?|avoid(?:s|ed|ing)?|do\s+not|don['’]t|never|no(?!\s+(?:thanks\b|i(?:\b|['’])))|zero)\b\s+\S",
     re.IGNORECASE,
 )
 
@@ -159,6 +190,104 @@ ANCHOR_INTRO_RE = re.compile(
 
 FABRICATED_PROGRESS_RE = re.compile(
     r"\b(?:fake\s+progress|fabricated\s+step|invented\s+completion|artificial\s+progress)\b",
+    re.IGNORECASE,
+)
+
+_MD_WRAP = r"[\"'‘’“”`*]{0,2}"
+_NEG_RECURRING_GUARD = (
+    r"(?!one[- ]?time\b|single[- ]?(?:purchase|pack|buy)\b|uncheck|unselect|deselect|"
+    r"disabled\b|off\b|not\b|never\b|instead\b|rather\b)"
+)
+_RECURRING_TERMS = (
+    r"(?:subscribe\s*(?:&|and)\s*save"
+    r"|recurring\s+(?:billing|subscription|plan|add-?on|charge)"
+    r"|auto[- ]?renew(?:al|ing)?"
+    r"|(?:monthly|annual|yearly)\s+subscription(?:\s+(?:option|plan|add-?on|tier|card))?"
+    r"|subscription(?:\s+(?:option|plan|add-?on|tier|card))?)"
+)
+
+PRESELECTED_RECURRING_RE = re.compile(
+    r"(?:"
+    r"\b(?:pre[- ]?select(?:ed|ing|s)?|pre[- ]?check(?:ed|ing|s)?|default(?:ed|ing|s)?\s+to|auto[- ]?select(?:ed|ing|s)?|opt(?:ed)?[- ]?in\s+by\s+default)\s+"
+    r"(?:" + _MD_WRAP + _NEG_RECURRING_GUARD + r"[\w&-]+" + _MD_WRAP + r"\s+){0,4}"
+    + _MD_WRAP + _RECURRING_TERMS + r"\b"
+    r"|\b" + _RECURRING_TERMS + r"\b" + _MD_WRAP + r"\s+"
+    r"(?:" + _MD_WRAP + _NEG_RECURRING_GUARD + r"[\w&-]+" + _MD_WRAP + r"\s+){0,4}"
+    + _MD_WRAP
+    + r"\b(?:pre[- ]?select(?:ed)?|pre[- ]?check(?:ed)?|checked\s+by\s+default|selected\s+by\s+default|enabled\s+by\s+default|on\s+by\s+default)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+FICTITIOUS_STRIKETHROUGH_RE = re.compile(
+    r"\b(?:fictitious|fake|fabricated|invented|inflated|made[- ]?up|ungrounded)\s+"
+    r"(?:[\w-]+\s+){0,3}(?:strikethrough|strike[- ]?through|crossed[- ]?out|reference\s+price|anchor\s+price)\b",
+    re.IGNORECASE,
+)
+
+STRIKETHROUGH_PRICE_RE = re.compile(
+    r"(?:"
+    r"~~\s*[$€£]\s*\d[\d,]*(?:\.\d+)?\s*~~"
+    r"|\b(?:strikethrough|strike[- ]?through|crossed[- ]?out|slashed)\s+"
+    r"(?:[\w$€£,.\"'‘’“”`*-]+\s+){0,4}[\"'‘’“”`*]{0,2}(?:\b(?:prices?|anchors?|was|list|msrp|rrp|values?|rates?)\b|[$€£]\s*\d)"
+    r"|(?:\b(?:prices?|anchors?)\b|[$€£]\s*\d[\d,]*(?:\.\d+)?)[\"'‘’“”`*]{0,2}\s+"
+    r"(?:[\w\"'‘’“”`*-]+\s+){0,3}\b(?:strikethrough|strike[- ]?through|crossed[- ]?out|slashed)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+STRIKETHROUGH_PRICING_CONTEXT_RE = re.compile(
+    r"(?:[$€£]\s*\d|\b(?:prices?|pricing|rates?|msrp|rrp|plan|plans|purchase|billing|billed|protection|add-?on|warranty|tier|cost|annual|yearly|monthly|subscription|checkout|upgrade)\b)",
+    re.IGNORECASE,
+)
+
+_STRONG_PROVENANCE = r"(?:verifiable|verified|historical|documented)"
+_PROVENANCE_ADJ = r"(?:verifiable|verified|historical|prior|previous|regular|documented|original|30[- ]day)"
+_PRICE_NOUN = r"(?:prices?|pricing|rates?|msrp|rrp|anchors?|strikethrough|strike[- ]?through|crossed[- ]?out|list|was[- ]?prices?|reference)"
+
+GROUNDED_PRICE_PROVENANCE_RE = re.compile(
+    r"(?:"
+    r"\b" + _PROVENANCE_ADJ + r"\s+(?:(?!trial\b|checkout\b|promo\b|sale\b)[\w-]+\s+){0,3}" + _PRICE_NOUN + r"\b"
+    r"|\b" + _PRICE_NOUN + r"\s+(?:[\w-]+\s+){0,3}" + _STRONG_PROVENANCE + r"\b"
+    r")",
+    re.IGNORECASE,
+)
+
+UNANCHORED_CHEAPER_RE = re.compile(
+    r"(?:[\"'‘’“”`*]+\s*cheaper!?\s*[\"'‘’“”`*]+"
+    r"|\bbare\s+cheaper!?\s+(?:badge|pill|tag|label)\b"
+    r"|\bcheaper!?\s+(?:badge|pill|tag|label)\b)",
+    re.IGNORECASE,
+)
+
+NON_PRICE_THAN_RE = re.compile(
+    r"\b(?:rather|faster|better|clearer|easier|simpler|other)\s+than\b",
+    re.IGNORECASE,
+)
+
+COMPARATIVE_BASELINE_RE = re.compile(
+    r"(?:"
+    r"\bthan\b"
+    r"|\blowest\s+(?:per[- ]unit|cost|price|rate)\b"
+    r"|\b(?:explicit|disclosed|comparative|comparison|price|pricing|cost|billing)\s+(?:[\w-]+\s+){0,1}baseline\b"
+    r"|\b(?:vs\.?|versus|compared\s+to|per[- ]unit|annualized)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+MISSING_BASELINE_RE = re.compile(
+    r"\b(?:without|no|missing|lacking|unanchored)\s+(?:[\w-]+\s+){0,4}baseline\b",
+    re.IGNORECASE,
+)
+
+HOVER_ONLY_RE = re.compile(
+    r"\b(?:"
+    r"hover[- ]only\s+(?:[\w-]+\s+){0,2}"
+    r"(?:tooltips?|disclosures?|hints?|help|details?|info(?:rmation)?|labels?|descriptions?|descriptors?|popovers?|overlays?|captions?|specs?|cards?|panels?|pricing|fees?|terms|notes?|copy|text)"
+    r"|on\s+hover\s+only"
+    r"|only\s+(?:(?:shown|visible|revealed|displayed|appear(?:s|ing)?|available)\s+)?on\s+hover"
+    r"|(?:shown|visible|revealed|displayed|appear(?:s|ing)?|available)\s+only\s+on\s+hover"
+    r")\b",
     re.IGNORECASE,
 )
 
@@ -342,6 +471,24 @@ def _has_explicit_mmss_countdown(text: str) -> bool:
     return bool(MMSS_TIMER_RE.search(cleaned) and MMSS_URGENCY_CONTEXT_RE.search(cleaned))
 
 
+def _has_unanchored_cheaper_badge(text: str) -> bool:
+    if not UNANCHORED_CHEAPER_RE.search(text):
+        return False
+    without_missing = MISSING_BASELINE_RE.sub(" ", text)
+    without_non_price = NON_PRICE_THAN_RE.sub(" ", without_missing)
+    return not COMPARATIVE_BASELINE_RE.search(without_non_price)
+
+
+def _has_ungrounded_strikethrough_price(text: str) -> bool:
+    if FICTITIOUS_STRIKETHROUGH_RE.search(text):
+        return True
+    if not STRIKETHROUGH_PRICE_RE.search(text):
+        return False
+    if not STRIKETHROUGH_PRICING_CONTEXT_RE.search(text):
+        return False
+    return not GROUNDED_PRICE_PROVENANCE_RE.search(text)
+
+
 def check_after_cell_dark_patterns(
     row_label: str,
     principle_cell: str,
@@ -369,6 +516,22 @@ def check_after_cell_dark_patterns(
     if _has_contrast_unit_mismatch(principle_cell, before_cell, cleaned_after):
         problems.append(
             f"{row_label}: contrast billing unit mismatch detected (recurring monthly price compared as a small percentage of a one-time or annual anchor without matching billing periods)"
+        )
+    if PRESELECTED_RECURRING_RE.search(cleaned_after):
+        problems.append(
+            f"{row_label}: pre-selected recurring billing/subscription detected in After/Planned UX Change cell; default to One-Time or unselected"
+        )
+    if _has_ungrounded_strikethrough_price(cleaned_after):
+        problems.append(
+            f"{row_label}: ungrounded or fictitious strikethrough reference price detected in After/Planned UX Change cell; cite verifiable prior or regular pricing"
+        )
+    if _has_unanchored_cheaper_badge(cleaned_after):
+        problems.append(
+            f"{row_label}: unanchored 'Cheaper' badge detected in After/Planned UX Change cell; disclose an explicit comparative baseline"
+        )
+    if HOVER_ONLY_RE.search(cleaned_after):
+        problems.append(
+            f"{row_label}: hover-only essential tooltip/disclosure detected in After/Planned UX Change cell; expose inline or via focus/tap disclosure"
         )
     return problems
 
@@ -429,7 +592,7 @@ def validate_plan_section(section_text: str) -> list[str]:
                 problems.append(f"{row_label}: empty Flow / Screen cell")
             if not is_canonical_principle(principle_cell):
                 problems.append(
-                    f"{row_label}: unrecognized UX principle {principle_cell!r}; cite one of the 6 canonical principles"
+                    f"{row_label}: unrecognized UX principle {principle_cell!r}; cite one of the 9 canonical principles"
                 )
             if not before_cell:
                 problems.append(f"{row_label}: empty Before / Baseline cell")
@@ -507,7 +670,7 @@ def validate_copy_edit_section(section_text: str) -> list[str]:
                 problems.append(f"{row_label}: empty Location / Flow Step cell")
             if not is_canonical_principle(principle_cell):
                 problems.append(
-                    f"{row_label}: unrecognized UX principle {principle_cell!r}; cite one of the 6 canonical principles"
+                    f"{row_label}: unrecognized UX principle {principle_cell!r}; cite one of the 9 canonical principles"
                 )
             if not before_cell:
                 problems.append(f"{row_label}: empty Before / Friction cell")
@@ -609,16 +772,17 @@ def verify_assets(skill_dir: Path) -> list[str]:
                 problems.append(f"SKILL.md has {len(skill_lines)} lines (must be <300)")
             if len(skill_bytes) >= 12000:
                 problems.append(f"SKILL.md is {len(skill_bytes)} bytes (must be <12000)")
-            if "references/principles-and-examples.md" not in skill_text:
-                problems.append("SKILL.md missing link to references/principles-and-examples.md")
-            if "references/worked-examples.md" not in skill_text:
-                problems.append("SKILL.md missing link to references/worked-examples.md")
+            for required_ref in REQUIRED_REFERENCES:
+                ref_link = f"references/{required_ref}"
+                if ref_link not in skill_text:
+                    problems.append(f"SKILL.md missing link to {ref_link}")
             if "uxpeak" not in skill_text.lower() or "2TlIg3VokY8" not in skill_text:
                 problems.append("SKILL.md missing source attribution (uxpeak + 2TlIg3VokY8)")
 
     refs_dir = skill_dir / "references"
     total_md_lines = len(skill_text.splitlines())
-    principles_text = ""
+    principles_text: str | None = None
+    extended_text: str | None = None
     if refs_dir.is_symlink():
         record_unsafe(refs_dir, "references")
     elif not refs_dir.is_dir():
@@ -638,7 +802,9 @@ def verify_assets(skill_dir: Path) -> list[str]:
                 total_md_lines += len(md_text.splitlines())
                 if child.name == "principles-and-examples.md":
                     principles_text = md_text
-        for required_ref in ("principles-and-examples.md", "worked-examples.md"):
+                elif child.name == "extended-principles.md":
+                    extended_text = md_text
+        for required_ref in REQUIRED_REFERENCES:
             req_path = refs_dir / required_ref
             if not req_path.is_symlink() and not req_path.is_file():
                 problems.append(f"Missing references/{required_ref}")
@@ -682,15 +848,13 @@ def verify_assets(skill_dir: Path) -> list[str]:
                                         f"assets/{asset_name}: dimensions {width}x{height} outside allowed {MIN_PNG_WIDTH}-{MAX_PNG_WIDTH}x{MIN_PNG_HEIGHT}-{MAX_PNG_HEIGHT}"
                                     )
             rel_link = f"../assets/{asset_name}"
-            if principles_text and rel_link not in principles_text:
+            if asset_name in PRINCIPLES_ASSETS and principles_text is not None and rel_link not in principles_text:
                 problems.append(f"references/principles-and-examples.md missing relative image link {rel_link}")
+            if asset_name in EXTENDED_ASSETS and extended_text is not None and rel_link not in extended_text:
+                problems.append(f"references/extended-principles.md missing relative image link {rel_link}")
 
         for entry in sorted(assets_dir.iterdir()):
             record_unsafe(entry, f"assets/{entry.name}")
-            low_name = entry.name.lower()
-            for term in BANNED_AD_TERMS:
-                if term in low_name:
-                    problems.append(f"assets/{entry.name}: contains banned ad/promo term")
 
     for dirpath, dirnames, filenames in os.walk(skill_dir, followlinks=False):
         current = Path(dirpath)
@@ -700,6 +864,10 @@ def verify_assets(skill_dir: Path) -> list[str]:
         for dname in dirnames:
             dpath = current / dname
             rel_dir = str(dpath.relative_to(skill_dir))
+            low_dname = dname.lower()
+            for term in BANNED_AD_TERMS:
+                if term in low_dname:
+                    problems.append(f"{rel_dir}: directory name contains banned ad/promo term")
             if record_unsafe(dpath, rel_dir):
                 continue
             kept_dirs.append(dname)
@@ -708,6 +876,10 @@ def verify_assets(skill_dir: Path) -> list[str]:
         for fname in filenames:
             path = current / fname
             rel = str(path.relative_to(skill_dir))
+            low_fname = fname.lower()
+            for term in BANNED_AD_TERMS:
+                if term in low_fname:
+                    problems.append(f"{rel}: filename contains banned ad/promo term")
             if record_unsafe(path, rel):
                 continue
             if not path.is_file():

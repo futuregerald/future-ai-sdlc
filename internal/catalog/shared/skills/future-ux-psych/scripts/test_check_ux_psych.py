@@ -44,7 +44,7 @@ VALID_COPY_EDIT = """# Copy Edit Report: Site Analyzer
 
 DUAL_SECTION = VALID_PLAN + "\n---\n\n" + VALID_COPY_EDIT
 
-EXPECTED_PNGS = [
+PRINCIPLES_PNGS = [
     "01-smart-defaults-before.png",
     "01-smart-defaults-after.png",
     "02-goal-gradient-before.png",
@@ -58,6 +58,17 @@ EXPECTED_PNGS = [
     "06-contrast-effect-before.png",
     "06-contrast-effect-after.png",
 ]
+
+EXTENDED_PNGS = [
+    "07-trial-safety-net-before.png",
+    "07-trial-safety-net-after.png",
+    "08-pre-action-preview-before.png",
+    "08-pre-action-preview-after.png",
+    "09-actionable-empty-state-before.png",
+    "09-actionable-empty-state-after.png",
+]
+
+EXPECTED_PNGS = PRINCIPLES_PNGS + EXTENDED_PNGS
 
 
 def make_png_bytes(width: int = 500, height: int = 960) -> bytes:
@@ -81,15 +92,26 @@ def build_valid_skill_dir(base: Path) -> Path:
         "tags: [ux, psychology]\n"
         "---\n\n"
         "# Future UX Psych\n\n"
-        "See [references/principles-and-examples.md](references/principles-and-examples.md) and "
+        "See [references/principles-and-examples.md](references/principles-and-examples.md), "
+        "[references/extended-principles.md](references/extended-principles.md), "
+        "[references/visual-hierarchy-checklist.md](references/visual-hierarchy-checklist.md), and "
         "[references/worked-examples.md](references/worked-examples.md).\n\n"
         'Adapted from uxpeak, "The UX Psychology Behind Apps People Can\'t Stop Using", YouTube, 2026 — https://youtu.be/2TlIg3VokY8\n',
         encoding="utf-8",
     )
 
-    img_lines = "\n".join(f"![{name}](../assets/{name})" for name in EXPECTED_PNGS)
+    principles_imgs = "\n".join(f"![{name}](../assets/{name})" for name in PRINCIPLES_PNGS)
     (skill / "references" / "principles-and-examples.md").write_text(
-        "# Principles and Examples\n\n" + img_lines + "\n",
+        "# Principles and Examples\n\n" + principles_imgs + "\n",
+        encoding="utf-8",
+    )
+    extended_imgs = "\n".join(f"![{name}](../assets/{name})" for name in EXTENDED_PNGS)
+    (skill / "references" / "extended-principles.md").write_text(
+        "# Extended Principles\n\n" + extended_imgs + "\n",
+        encoding="utf-8",
+    )
+    (skill / "references" / "visual-hierarchy-checklist.md").write_text(
+        "# Visual Hierarchy Checklist\n\nValue-dominant KPIs and contrast rules.\n",
         encoding="utf-8",
     )
     (skill / "references" / "worked-examples.md").write_text(
@@ -279,13 +301,22 @@ def test_verify_assets_detects_missing_corrupt_and_bad_dim_pngs(tmp_path):
 def test_verify_assets_detects_missing_links_and_attribution(tmp_path):
     skill = build_valid_skill_dir(tmp_path)
     ref = skill / "references" / "principles-and-examples.md"
-    ref.write_text(ref.read_text(encoding="utf-8").replace(EXPECTED_PNGS[-1], "other.png"), encoding="utf-8")
-    assert problems_matching(check_ux_psych.verify_assets(skill), EXPECTED_PNGS[-1])
+    ref.write_text(ref.read_text(encoding="utf-8").replace(PRINCIPLES_PNGS[-1], "other.png"), encoding="utf-8")
+    assert problems_matching(check_ux_psych.verify_assets(skill), PRINCIPLES_PNGS[-1])
+
+    skill_ext = build_valid_skill_dir(tmp_path / "sext")
+    ext_ref = skill_ext / "references" / "extended-principles.md"
+    ext_ref.write_text(ext_ref.read_text(encoding="utf-8").replace(EXTENDED_PNGS[-1], "other.png"), encoding="utf-8")
+    assert problems_matching(check_ux_psych.verify_assets(skill_ext), EXTENDED_PNGS[-1])
 
     skill2 = build_valid_skill_dir(tmp_path / "s2")
     md = skill2 / "SKILL.md"
     md.write_text(md.read_text(encoding="utf-8").replace("references/worked-examples.md", "other.md"), encoding="utf-8")
     assert problems_matching(check_ux_psych.verify_assets(skill2), "worked-examples.md")
+
+    skill_vh = build_valid_skill_dir(tmp_path / "svh")
+    (skill_vh / "references" / "visual-hierarchy-checklist.md").unlink()
+    assert problems_matching(check_ux_psych.verify_assets(skill_vh), "visual-hierarchy-checklist.md")
 
     skill3 = build_valid_skill_dir(tmp_path / "s3")
     md3 = skill3 / "SKILL.md"
@@ -295,7 +326,20 @@ def test_verify_assets_detects_missing_links_and_attribution(tmp_path):
 
 @pytest.mark.parametrize(
     "banned",
-    ["mob" + "bin", "uxpeak" + "+", "ux peak " + "plus", "uxpeak" + "20", "ux peak " + "20"],
+    [
+        "mob" + "bin",
+        "uxpeak" + "+",
+        "ux peak " + "plus",
+        "uxpeak" + "20",
+        "ux peak " + "20",
+        "play" + "book50",
+        "play" + "book15",
+        "rede" + "sign25",
+        "love" + "uxpeak40",
+        "level" + "up40",
+        "vip " + "60",
+        "pride" + "50",
+    ],
 )
 def test_verify_assets_detects_banned_ad_terms(tmp_path, banned):
     skill = build_valid_skill_dir(tmp_path)
@@ -665,6 +709,258 @@ def test_mmss_countdown_timer_not_excused_by_quota_or_retention():
         "Default alert quiet hours toggle to off (22:00–07:00) and offer one-tap opt-in",
     )
     assert check_ux_psych.check_document(quiet_hours_range, mode="plan") == []
+
+
+@pytest.mark.parametrize(
+    "principle",
+    [
+        "Proactive Trial & Commitment Safety Net",
+        "Trial Safety Net",
+        "Commitment Safety Net",
+        "Pre-Action Impact Preview & Evaluative Ease",
+        "Impact Preview",
+        "Evaluative Ease",
+        "Recognition Anchors",
+        "Actionable Empty States & Lifecycle Density",
+        "Actionable Empty State",
+        "Lifecycle Density",
+    ],
+)
+def test_new_canonical_principles_accepted_in_plan_and_copy_edit(principle):
+    plan_doc = f"""## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Core flow | {principle} | Blank static screen with hidden billing | Render clear inline preview and transparent cancellation timing | Keeps total cost and user autonomy explicit before confirmation |
+"""
+    assert check_ux_psych.check_document(plan_doc, mode="plan") == []
+
+    copy_doc = f"""## 4. UX Interaction & Decision Psychology Suggestions (`future-ux-psych`)
+
+| # | Location / Flow Step | UX Principle | Before / Friction | After / Suggested Change | Ethical Check |
+|---|---|---|---|---|---|
+| U1 | Core flow | {principle} | Blank static screen with hidden billing | Render clear inline preview and transparent cancellation timing | Keeps total cost and user autonomy explicit before confirmation |
+"""
+    assert check_ux_psych.check_document(copy_doc, mode="copy-edit") == []
+
+
+@pytest.mark.parametrize(
+    "bad_recurring",
+    [
+        "Pre-select Subscribe & Save on the checkout card",
+        'Pre-select "Subscribe & Save" on the checkout card',
+        "Default to `Subscribe & Save` for returning shoppers",
+        "`Subscribe & Save` selected by default beside One-Time",
+        "Default to Subscribe & Save for returning shoppers",
+        "Default to monthly subscription on checkout",
+        "Subscription plan selected by default on checkout",
+        "Set Subscribe & Save checked by default beside One-Time",
+        "Pre-check the monthly recurring billing add-on",
+        "Auto-renew enabled by default on annual checkout",
+    ],
+)
+def test_preselected_recurring_billing_caught(bad_recurring):
+    doc = f"""## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Checkout card | Contrast Effect & Anchoring | Single buy button | {bad_recurring} | Shows recurring cadence beside one-time purchase option |
+"""
+    found = check_ux_psych.check_document(doc, mode="plan")
+    assert problems_matching(found, "pre-selected recurring")
+
+
+@pytest.mark.parametrize(
+    "good_recurring",
+    [
+        "Place One-Time and Subscribe & Save cards side-by-side and default to One-Time (unchecked Subscribe & Save)",
+        "Ban pre-selected Subscribe & Save and default to One-Time purchase",
+        "Replace pre-selected recurring billing with One-Time selected by default",
+        "Ensure Subscribe & Save is not pre-selected on checkout",
+        "Keep auto-renew not enabled by default on annual checkout",
+        "Default to single purchase instead of Subscribe & Save",
+        "Do not pre-select Subscribe & Save on the checkout card",
+    ],
+)
+def test_legitimate_and_negated_recurring_billing_passes(good_recurring):
+    doc = f"""## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Checkout card | Contrast Effect & Anchoring | Pre-selected subscription toggle | {good_recurring} | Requires explicit opt-in before enabling recurring billing charges |
+"""
+    assert check_ux_psych.check_document(doc, mode="plan") == []
+
+
+@pytest.mark.parametrize(
+    "bad_strike",
+    [
+        "Show strikethrough $99 anchor beside the $49 tier price",
+        "Show ~~$99~~ beside the $49 tier price",
+        "Show strikethrough `$99` beside the actual $49 checkout price",
+        "Display `$199` slashed above the actual $49 checkout price during the 30-day trial",
+        "Add crossed-out price $149 next to the $79 bundle",
+        "Display a fictitious strikethrough reference price above the CTA",
+        "Render $199 slashed price above the $89 checkout total",
+    ],
+)
+def test_ungrounded_strikethrough_prices_caught(bad_strike):
+    doc = f"""## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Pricing card | Contrast Effect & Anchoring | Plain price card | {bad_strike} | Displays discount clearly beside the current plan rate |
+"""
+    found = check_ux_psych.check_document(doc, mode="plan")
+    assert problems_matching(found, "strikethrough")
+
+
+@pytest.mark.parametrize(
+    "good_strike",
+    [
+        "Show verifiable 30-day prior strikethrough price $99 beside the $79 seasonal rate",
+        "Show verifiable 30-day prior price $99 crossed-out beside the $79 rate",
+        "Display documented regular list price $120 crossed-out beside the $96 member rate",
+        "Display historical reference price $149 crossed-out beside the $99 bundle",
+        "Display documented regular price $120 crossed-out beside the $96 member rate",
+        "Remove fictitious strikethrough $99 anchor and show transparent $49 rate",
+        "Render crossed-out invalid values in muted slate inside the validator log",
+        "Show avatar recognition anchor crossed-out when the contact is archived",
+    ],
+)
+def test_grounded_and_negated_strikethrough_prices_pass(good_strike):
+    doc = f"""## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Pricing card | Contrast Effect & Anchoring | Inflated anchor draft | {good_strike} | Grounds reference pricing strictly in verifiable historical list prices |
+"""
+    assert check_ux_psych.check_document(doc, mode="plan") == []
+
+
+@pytest.mark.parametrize(
+    "bad_cheaper",
+    [
+        'Add a "Cheaper" badge on the 3-pack card',
+        "Add a \u201cCheaper\u201d badge on the 3-pack card",
+        "Add a **Cheaper** badge on the 3-pack card",
+        "Add a **Cheaper** badge rather than a plain card label",
+        'Add a "Cheaper" badge so checkout feels faster than before',
+        'Add a "Cheaper" badge to improve on the baseline card layout',
+        "Show 'Cheaper' pill next to the annual plan",
+        "Place a bare cheaper badge on the Pro tier",
+        'Show "Cheaper" badge without a disclosed baseline',
+        'Show "Cheaper" badge without any comparative price baseline',
+    ],
+)
+def test_unanchored_cheaper_badge_caught(bad_cheaper):
+    doc = f"""## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Bundle selector | Contrast Effect & Anchoring | Unstyled tier list | {bad_cheaper} | Highlights bundle value directly beside single purchase |
+"""
+    found = check_ux_psych.check_document(doc, mode="plan")
+    assert problems_matching(found, "cheaper")
+
+
+@pytest.mark.parametrize(
+    "good_cheaper",
+    [
+        'Show "20% cheaper than monthly billing" badge with annualized totals',
+        'Show "Cheaper" pill with explicit baseline vs. 1-pack per-unit price',
+        'Show "Cheaper" badge with disclosed comparative price baseline',
+        'Remove bare "Cheaper" badge and show "Lowest per-unit cost vs. single pack"',
+    ],
+)
+def test_anchored_and_negated_cheaper_badge_passes(good_cheaper):
+    doc = f"""## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Bundle selector | Contrast Effect & Anchoring | Bare badge draft | {good_cheaper} | Discloses the exact comparative baseline for every savings claim |
+"""
+    assert check_ux_psych.check_document(doc, mode="plan") == []
+
+
+@pytest.mark.parametrize(
+    "bad_hover",
+    [
+        "Add hover-only tooltip explaining foreign exchange fees",
+        "Add a hover-only essential tooltip explaining foreign exchange fees",
+        "Hide fabric notes inside hover-only sensory descriptors",
+        "Ensure fee tooltips appear only on hover",
+        "Keep FX breakdown visible only on hover",
+        "Reveal fabric texture details on hover only",
+        "Show fee disclosure on hover only next to the CTA",
+        "Put plan cancellation terms in a hover-only disclosure",
+    ],
+)
+def test_hover_only_essential_tooltips_caught(bad_hover):
+    doc = f"""## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Product card | Reciprocity & Value First | Sparse card layout | {bad_hover} | Provides extra product context while keeping cards compact |
+"""
+    found = check_ux_psych.check_document(doc, mode="plan")
+    assert problems_matching(found, "hover-only")
+
+
+@pytest.mark.parametrize(
+    "good_hover",
+    [
+        "Replace hover-only tooltips with inline focus-accessible descriptions under each item",
+        "Expose sensory descriptors inline and via keyboard-accessible disclosure toggles",
+        "Ban hover-only disclosure and display FX fees directly inside the transfer summary",
+        "Don't use hover-only tooltips for fee explanations",
+        "Show tooltip on hover and keyboard focus alongside inline summary",
+    ],
+)
+def test_accessible_and_negated_hover_disclosure_passes(good_hover):
+    doc = f"""## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Product card | Reciprocity & Value First | Hover-only info icon | {good_hover} | Keeps essential information reachable on touch and keyboard devices |
+"""
+    assert check_ux_psych.check_document(doc, mode="plan") == []
+
+
+@pytest.mark.parametrize(
+    ("mixed_clause", "expected_needle"),
+    [
+        ("Remove old banner and pre-select Subscribe & Save", "pre-selected recurring"),
+        ("Ban generic copy and default to Subscribe & Save", "pre-selected recurring"),
+        ("Eliminate clutter and set Subscribe & Save checked by default", "pre-selected recurring"),
+        ("Remove dense card and put details in a hover-only tooltip", "hover-only"),
+    ],
+)
+def test_strip_rejected_clauses_preserves_malicious_second_clause(mixed_clause, expected_needle):
+    doc = f"""## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Checkout flow | Contrast Effect & Anchoring | Cluttered checkout card | {mixed_clause} | Keeps checkout layout focused on the primary action |
+"""
+    found = check_ux_psych.check_document(doc, mode="plan")
+    assert problems_matching(found, expected_needle)
+
+
+def test_verify_assets_zero_byte_reference_and_subdirectory_banned_filenames(tmp_path):
+    skill = build_valid_skill_dir(tmp_path / "zero")
+    (skill / "references" / "principles-and-examples.md").write_text("", encoding="utf-8")
+    (skill / "references" / "extended-principles.md").write_text("", encoding="utf-8")
+    found_zero = check_ux_psych.verify_assets(skill)
+    assert problems_matching(found_zero, PRINCIPLES_PNGS[0])
+    assert problems_matching(found_zero, EXTENDED_PNGS[0])
+
+    skill_fn = build_valid_skill_dir(tmp_path / "fn")
+    (skill_fn / "scripts" / ("mob" + "bin_helper.txt")).write_text("clean body\n", encoding="utf-8")
+    found_fn = check_ux_psych.verify_assets(skill_fn)
+    assert problems_matching(found_fn, "banned")
+
+
 
 
 

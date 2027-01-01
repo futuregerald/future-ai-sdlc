@@ -80,7 +80,7 @@ Anything deliberately pushed out of scope or waiting on a future phase.
 
 **Every plan MUST start with this header and an explicit `Acceptance Criteria & Success Metrics` section:**
 
-**UX Psychology Decisions (user-facing conversion, onboarding, auth, pricing, or form flows):** Apply [`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md) (when installed) to include a `## UX Psychology Decisions` table (`Flow / Screen`, `Principle`, `Before / Baseline`, `Planned UX Change`, `Ethical Check`) enforcing ethical red lines (no confirmshaming dismiss labels, no fake urgency countdowns, like-for-like contrast billing units, real endowed progress) — or an explicit `N/A — non-UI/internal-only` reason for backend or pure-refactor plans.
+**UX Psychology Decisions (user-facing conversion, onboarding, auth, pricing, or form flows):** Apply [`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md) (when installed) to include a `## UX Psychology Decisions` table (`Flow / Screen`, `Principle`, `Before / Baseline`, `Planned UX Change`, `Ethical Check`) enforcing ethical red lines (no confirmshaming dismiss labels, no fake urgency countdowns, like-for-like contrast billing units, real endowed progress, no pre-selected subscriptions, no fictitious strikethroughs, no unanchored `"Cheaper"` badges, no hover-only essential tooltips) — or an explicit `N/A — non-UI/internal-only` reason for backend or pure-refactor plans.
 
 ```markdown
 # [Feature Name] Implementation Plan
