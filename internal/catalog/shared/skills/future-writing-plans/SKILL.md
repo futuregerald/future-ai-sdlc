@@ -77,9 +77,11 @@ Keep it current:
 
 ## Required sections
 
-Goal · **Product & Design Sources** · **Acceptance Criteria & Success Metrics** · **UX Psychology Decisions** (when touching user-facing forms, onboarding, auth/signup, pricing, upgrades, or conversion flows) · **Impact Analysis (Affected Callers)** · Approach · Step-by-step TDD tasks · Risks · Rollback · Out of scope.
+Goal · **Product & Design Sources** · **Acceptance Criteria & Success Metrics** · **UX Psychology Decisions** & **Visual UI Craft Commitments** (when touching user-facing UI/design, forms, onboarding, auth/signup, pricing, upgrades, or conversion flows) · **Impact Analysis (Affected Callers)** · Approach · Step-by-step TDD tasks · Risks · Rollback · Out of scope.
 
-**UX Psychology Decisions (user-facing conversion, onboarding, auth, pricing, or form flows):** Apply [`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md) (when installed) to include a `## UX Psychology Decisions` table (`Flow / Screen`, `Principle`, `Before / Baseline`, `Planned UX Change`, `Ethical Check`) enforcing ethical red lines (no confirmshaming dismiss labels, no fake urgency countdowns, like-for-like contrast billing units, real endowed progress, no pre-selected subscriptions, no fictitious strikethroughs, no unanchored `"Cheaper"` badges, no hover-only essential tooltips) — or an explicit `N/A — non-UI/internal-only` reason for backend or pure-refactor plans.
+**UX Psychology Decisions & Visual UI Craft Commitments (user-facing UI/design, forms, onboarding, auth, pricing, or conversion flows):** Whenever planning any user-facing UI or design work, load and apply BOTH [`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md) (when installed) AND [`../visual-ui-craft/SKILL.md`](../visual-ui-craft/SKILL.md) (when installed):
+- Include a `## UX Psychology Decisions` table (`Flow / Screen`, `Principle`, `Before / Baseline`, `Planned UX Change`, `Ethical Check`) enforcing ethical red lines (no confirmshaming dismiss labels, no fake urgency countdowns, like-for-like contrast billing units, real endowed progress, no pre-selected subscriptions, no fictitious strikethroughs, no unanchored `"Cheaper"` badges, no hover-only essential tooltips) — or an explicit `N/A — non-UI/internal-only <reason>` for backend or pure-refactor plans.
+- Include a companion `## Visual UI Craft Commitments` section right below it committing to zero fingernails (no one-sided left accent borders on rounded cards/rows), zero AI-slop tells, value-dominant KPIs (`tabular-nums`), safe text/media separation (never raw text over uncontrolled photos), contained high-opacity neutral icons over variable imagery, imagination-gap real product previews, dual-cue active states, inverse line-height, and WCAG AA `>=4.5:1` contrast on small `10–12px` labels — or `N/A — non-UI/internal-only <reason>`.
 
 **Every plan MUST contain an `Acceptance Criteria & Success Metrics` table** before any tasks are written. Every commitment made for the phase — from the Product/Business Goals, Point-of-View Brief (`docs/point-of-view/*.md` or `~/.claude/point-of-view/*.md`), PRD/Decisions (`docs/prd.md`, `docs/decisions/*.md`), Approved UI Design (`design-demos/*/direction-approved.md`, including responsive breakpoints, header/navigation parity, interactive animations/filtering, and visual assets), and prior roadmap phases (including backend daemons, workers, downloaders, pipelines, and OS hooks) — must map to a concrete `AC-N` row naming the **non-mock production call path** (`file:Symbol`), an **external-I/O-only mock boundary**, a **3-tier risk-gated verification proof (`Tier 1` / `Tier 2` / `Tier 3` or `N/A` justification)**, and explicit **Override-Blindness Accounting** whenever a Tier 1 test relies on overrides (`mock_mode = true`, `base_url_override`, `min_file_size_override`, stub binaries, tiny synthetic payloads). A unit test on an isolated, unwired helper function or a `mock_mode` shortcut that bypasses the real subsystem never satisfies a capability acceptance criterion.
 
@@ -150,10 +152,15 @@ Each step is one action, 2–5 minutes:
 - Untested unbroken callers: ...
 
 ## UX Psychology Decisions
-*(Include table using `future-ux-psych` when touching user-facing forms, onboarding, auth/signup, pricing, upgrades, or conversion flows — or `N/A — non-UI/internal-only <reason>` otherwise.)*
+*(Include table using `future-ux-psych` when touching user-facing UI/design, forms, onboarding, auth/signup, pricing, upgrades, or conversion flows — or `N/A — non-UI/internal-only <reason>` otherwise.)*
 | Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
 |---|---|---|---|---|
 | ... | Smart Defaults / Goal Gradient / Reciprocity / IKEA & Endowment / Loss Aversion / Contrast Effect | ... | ... | ... |
+
+## Visual UI Craft Commitments
+*(Include concrete commitments using `visual-ui-craft` for any user-facing UI/design plan — or `N/A — non-UI/internal-only <reason>` otherwise.)*
+- **Zero fingernails & zero AI-slop tells:** Uniform `1px` perimeter borders or tonal fills only (no one-sided left accent borders on rounded cards/rows); no gradient-everything, rainbow palettes, pulsing fake status badges, box-soup cards, emoji icons, or default Inter/Roboto display type.
+- **5 positive visual-hierarchy craft rules:** Value-dominant KPIs (`tabular-nums`), safe text/media separation (never raw text over uncontrolled photos), contained high-opacity neutral icons over variable media, imagination-gap real product previews, dual-cue active states, inverse line-height (`1.1–1.3` headings / `1.4–1.7` body), and WCAG AA `>=4.5:1` contrast on body copy and small `10–12px` labels.
 
 ---
 ```

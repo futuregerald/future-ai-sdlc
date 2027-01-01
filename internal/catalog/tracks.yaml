@@ -286,7 +286,9 @@ skills:
   slash_command: /ui-design
   short: Generate 3 distinct interactive HTML prototypes on one comparison page before coding UI.
   long: Creates three genuinely different, high-fidelity HTML directions for any new screen, page, or
-    major UI redesign, bundles them into design-demos/index.html, and opens it in your browser so you
+    major UI redesign—enforcing both visual-ui-craft (zero fingernails, anti-slop visual hierarchy) and
+    future-ux-psych (9 ethical interaction psychology principles & 6 red lines) across all 3 directions
+    and the final build—bundles them into design-demos/index.html, and opens it in your browser so you
     can compare and pick a direction before writing production code.
   starter_prompt: /ui-design Create 3 interactive UI directions for our analytics settings page
 - name: huashu-design
@@ -294,8 +296,8 @@ skills:
   slash_command: /huashu-design
   short: High-craft HTML prototyping, slide decks, data visualizations, and 3-direction design exploration.
   long: Builds interactive HTML prototypes, presentation decks, and visual explorations using strict typography,
-    color, and motion craft—always presenting three distinct directions first so you never settle for
-    a generic first draft.
+    color, and motion craft—always presenting three distinct directions first and enforcing both
+    visual-ui-craft and future-ux-psych across all 3 initial directions and the selected final build.
   starter_prompt: /huashu-design Design an interactive HTML prototype for a developer changelog page
 - name: visual-ui-craft
   category: Design, Copy & UI
@@ -393,10 +395,10 @@ skills:
     Allowed Mock Boundary External I/O Only, 3-Tier Risk-Gated Verification Proof across Tier 1 <15s / Tier 2
     <5s live contract probes / Tier 3 Phase 10 unmocked live run with N/A skip for pure refactors/utilities,
     and Override-Blindness Accounting for mock_mode = true, base_url_override, min_file_size_override, or stub
-    binaries), UX Psychology Decisions via future-ux-psych for user-facing conversion/onboarding/pricing flows,
-    Live-Entrypoint & Fork-History Porting rules, Production Reachability / Dead-Wiring checks,
-    Affected Callers, sibling exemplar citations, step-by-step TDD tasks, risks, and rollback plan, then pauses
-    for user approval before execution.
+    binaries), UX Psychology Decisions via future-ux-psych and Visual UI Craft Commitments via visual-ui-craft
+    for user-facing UI/design plans, Live-Entrypoint & Fork-History Porting rules, Production Reachability /
+    Dead-Wiring checks, Affected Callers, sibling exemplar citations, step-by-step TDD tasks, risks, and
+    rollback plan, then pauses for user approval before execution.
   starter_prompt: /future-writing-plans Write an implementation plan for adding webhook signature rotation
 - name: plan-review
   category: Planning & Architecture
@@ -406,10 +408,11 @@ skills:
     security boundary against the actual code—blocking plans missing end-to-end verification proofs, mocking
     out the capability under test or bypassing wiring via mock_mode, injecting nil production dependencies,
     substituting existence-only or no-op stubs, omitting dead-wiring / reachability checks, bulk-porting
-    dead upstream registries without live UI reachability, omitting UX Psychology Decisions or shipping dark
-    patterns on user-facing conversion/onboarding/pricing flows, or omitting Tier 2/3 verification and
-    Override-Blindness Accounting for Tier-3-required categories (never demanding Tier 3 slow E2E for pure
-    refactors/utilities).
+    dead upstream registries without live UI reachability, omitting UX Psychology Decisions / shipping dark
+    patterns or omitting Visual UI Craft Commitments / planning visual-craft regressions (fingernails, AI-slop
+    tells, box-soup KPIs, text over uncontrolled photos, uncontained media icons, <4.5:1 small-label contrast)
+    on user-facing UI/design plans, or omitting Tier 2/3 verification and Override-Blindness Accounting for
+    Tier-3-required categories (never demanding Tier 3 slow E2E for pure refactors/utilities).
   starter_prompt: /plan-review Review the current implementation plan against the codebase
 - name: go-api-structure
   category: Planning & Architecture

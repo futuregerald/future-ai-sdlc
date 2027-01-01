@@ -633,6 +633,7 @@ def test_pre_code_manifest_happy_path_touch_skills_dir_docs_and_post_code_preser
         "go-api-structure",
         "impeccable",
         "visual-ui-craft",
+        "future-ux-psych",
         "animation-principles",
         "sql-optimization-patterns",
         "test-driven-development",
@@ -688,6 +689,7 @@ def test_pre_code_manifest_happy_path_touch_skills_dir_docs_and_post_code_preser
         "go-api-structure",
         "impeccable",
         "visual-ui-craft",
+        "future-ux-psych",
         "animation-principles",
         "sql-optimization-patterns",
         "test-driven-development",
@@ -917,3 +919,81 @@ def test_pre_code_excludes_orchestration_slugs_caps_decisions_and_supports_symli
     assert len(doc_lines) == 4
     assert any("product-scope.md" in ln for ln in doc_lines)
     assert any("adr-007.md" in ln for ln in doc_lines)
+
+
+def test_pre_code_manifest_pairs_visual_ui_craft_and_future_ux_psych_for_ui_and_design_plans(
+    tmp_path,
+):
+    repo_dir = tmp_path / "repo"
+    (repo_dir / "pkg").mkdir(parents=True)
+    (repo_dir / "pkg" / "service.go").write_text("package pkg\n", encoding="utf-8")
+
+    skills_dir = tmp_path / "skills"
+    craft_md = _write_skill(skills_dir, "visual-ui-craft")
+    ux_md = _write_skill(skills_dir, "future-ux-psych")
+    _write_skill(skills_dir, "huashu-design")
+    _write_skill(skills_dir, "ui-design")
+
+    design_plan = tmp_path / "DESIGN_PLAN.md"
+    design_plan.write_text(
+        "# Redesign Plan\nUse `huashu-design` and `ui-design` before building.\n",
+        encoding="utf-8",
+    )
+    design_out = tmp_path / "design_ctx.md"
+    design_res = run_cli(
+        "pre-code",
+        "--output",
+        str(design_out),
+        "--plan",
+        str(design_plan),
+        "--root",
+        str(repo_dir),
+        "--skills-dir",
+        str(skills_dir),
+    )
+    assert design_res.returncode == 0, design_res.stderr
+    design_rendered = design_out.read_text(encoding="utf-8")
+    assert f"- Skill (visual-ui-craft): {craft_md.resolve().as_posix()}" in design_rendered
+    assert f"- Skill (future-ux-psych): {ux_md.resolve().as_posix()}" in design_rendered
+    assert f"- {craft_md.resolve().as_posix()}" in design_res.stdout
+    assert f"- {ux_md.resolve().as_posix()}" in design_res.stdout
+
+    ui_plan = tmp_path / "UI_PLAN.md"
+    ui_plan.write_text("# UI Plan\nUpdate checkout modal.\n", encoding="utf-8")
+    ui_out = tmp_path / "ui_ctx.md"
+    ui_res = run_cli(
+        "pre-code",
+        "--output",
+        str(ui_out),
+        "--plan",
+        str(ui_plan),
+        "--root",
+        str(repo_dir),
+        "--touch",
+        "web/components/CheckoutModal.tsx",
+        "--skills-dir",
+        str(skills_dir),
+    )
+    assert ui_res.returncode == 0, ui_res.stderr
+    ui_rendered = ui_out.read_text(encoding="utf-8")
+    assert f"- Skill (visual-ui-craft): {craft_md.resolve().as_posix()}" in ui_rendered
+    assert f"- Skill (future-ux-psych): {ux_md.resolve().as_posix()}" in ui_rendered
+
+    backend_plan = tmp_path / "BACKEND_PLAN.md"
+    backend_plan.write_text("# Backend Plan\nTouch `pkg/service.go`.\n", encoding="utf-8")
+    backend_out = tmp_path / "backend_ctx.md"
+    backend_res = run_cli(
+        "pre-code",
+        "--output",
+        str(backend_out),
+        "--plan",
+        str(backend_plan),
+        "--root",
+        str(repo_dir),
+        "--skills-dir",
+        str(skills_dir),
+    )
+    assert backend_res.returncode == 0, backend_res.stderr
+    backend_rendered = backend_out.read_text(encoding="utf-8")
+    assert "visual-ui-craft" not in backend_rendered
+    assert "future-ux-psych" not in backend_rendered

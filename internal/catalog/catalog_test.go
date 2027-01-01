@@ -2181,6 +2181,32 @@ func TestFutureUXPsychCatalogInvariants(t *testing.T) {
 		if !strings.Contains(content, "UX Psychology Decisions") || !strings.Contains(content, "future-ux-psych") {
 			t.Errorf("%s missing UX Psychology Decisions or future-ux-psych wiring", p)
 		}
+		if !strings.Contains(content, "Visual UI Craft Commitments") || !strings.Contains(content, "visual-ui-craft") {
+			t.Errorf("%s missing Visual UI Craft Commitments or visual-ui-craft wiring", p)
+		}
+	}
+
+	designTargets := []string{
+		"shared/skills/huashu-design/SKILL.md",
+		"shared/skills/ui-design/SKILL.md",
+		"shared/skills/prototype/SKILL.md",
+		"shared/skills/prototype/UI.md",
+		"claude/commands/ui-design.md",
+		"opencode/commands/ui-design.md",
+		"antigravity/GEMINI.md",
+		"antigravity/templates/GEMINI-BASE.md",
+		"claude/CLAUDE-GLOBAL.md",
+		"claude/templates/CLAUDE-BASE.md",
+		"zed/AGENTS-GLOBAL.md",
+		"zed/templates/AGENTS-ZED.md",
+		"opencode/AGENTS-GLOBAL.md",
+		"opencode/templates/AGENTS-OPENCODE.md",
+	}
+	for _, p := range designTargets {
+		content := readMust(p)
+		if !strings.Contains(content, "visual-ui-craft") || !strings.Contains(content, "future-ux-psych") {
+			t.Errorf("design target %s must enforce both visual-ui-craft and future-ux-psych", p)
+		}
 	}
 
 	nonAgyForbidden := []string{
