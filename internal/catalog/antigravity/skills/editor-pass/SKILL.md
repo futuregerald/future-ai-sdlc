@@ -11,7 +11,7 @@ description: >-
 
 # Editor Pass (Phase 12 — Antigravity & Gemini)
 
-A post-build quality review that runs **after** correctness (`comprehensive-code-review`) and slop (`no-slop-ui`) checks, in a fresh read-only `swarm` reviewer, judging the finished work against the confirmed `craftsmans-wisdom` point-of-view brief (`~/.gemini/point-of-view/<slug>.md`).
+A post-build quality review that runs **after** correctness (`comprehensive-code-review`) and slop (`visual-ui-craft`) checks, in a fresh read-only `swarm` reviewer, judging the finished work against the confirmed `craftsmans-wisdom` point-of-view brief (`~/.gemini/point-of-view/<slug>.md`).
 
 - **What good looks like:** A lettered crit sheet (`A`, `B`, `C`, ...) of pinned, specific edits (`file:line` or exact section + before/after direction) that close the gap between "done" and "good", or `SHIP IT` when the work already meets the brief.
 

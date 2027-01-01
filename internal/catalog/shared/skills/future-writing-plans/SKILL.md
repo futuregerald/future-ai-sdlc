@@ -77,7 +77,9 @@ Keep it current:
 
 ## Required sections
 
-Goal · **Product & Design Sources** · **Acceptance Criteria & Success Metrics** · **Impact Analysis (Affected Callers)** · Approach · Step-by-step TDD tasks · Risks · Rollback · Out of scope.
+Goal · **Product & Design Sources** · **Acceptance Criteria & Success Metrics** · **UX Psychology Decisions** (when touching user-facing forms, onboarding, auth/signup, pricing, upgrades, or conversion flows) · **Impact Analysis (Affected Callers)** · Approach · Step-by-step TDD tasks · Risks · Rollback · Out of scope.
+
+**UX Psychology Decisions (user-facing conversion, onboarding, auth, pricing, or form flows):** Apply [`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md) (when installed) to include a `## UX Psychology Decisions` table (`Flow / Screen`, `Principle`, `Before / Baseline`, `Planned UX Change`, `Ethical Check`) enforcing ethical red lines (no confirmshaming dismiss labels, no fake urgency countdowns, like-for-like contrast billing units, real endowed progress, no pre-selected subscriptions, no fictitious strikethroughs, no unanchored `"Cheaper"` badges, no hover-only essential tooltips) — or an explicit `N/A — non-UI/internal-only` reason for backend or pure-refactor plans.
 
 **Every plan MUST contain an `Acceptance Criteria & Success Metrics` table** before any tasks are written. Every commitment made for the phase — from the Product/Business Goals, Point-of-View Brief (`docs/point-of-view/*.md` or `~/.claude/point-of-view/*.md`), PRD/Decisions (`docs/prd.md`, `docs/decisions/*.md`), Approved UI Design (`design-demos/*/direction-approved.md`, including responsive breakpoints, header/navigation parity, interactive animations/filtering, and visual assets), and prior roadmap phases (including backend daemons, workers, downloaders, pipelines, and OS hooks) — must map to a concrete `AC-N` row naming the **non-mock production call path** (`file:Symbol`), an **external-I/O-only mock boundary**, a **3-tier risk-gated verification proof (`Tier 1` / `Tier 2` / `Tier 3` or `N/A` justification)**, and explicit **Override-Blindness Accounting** whenever a Tier 1 test relies on overrides (`mock_mode = true`, `base_url_override`, `min_file_size_override`, stub binaries, tiny synthetic payloads). A unit test on an isolated, unwired helper function or a `mock_mode` shortcut that bypasses the real subsystem never satisfies a capability acceptance criterion.
 
@@ -146,6 +148,12 @@ Each step is one action, 2–5 minutes:
 ## Affected Callers (Impact Analysis)
 - Breaking callers (with consequence): ...
 - Untested unbroken callers: ...
+
+## UX Psychology Decisions
+*(Include table using `future-ux-psych` when touching user-facing forms, onboarding, auth/signup, pricing, upgrades, or conversion flows — or `N/A — non-UI/internal-only <reason>` otherwise.)*
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| ... | Smart Defaults / Goal Gradient / Reciprocity / IKEA & Endowment / Loss Aversion / Contrast Effect | ... | ... | ... |
 
 ---
 ```

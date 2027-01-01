@@ -632,7 +632,7 @@ def test_pre_code_manifest_happy_path_touch_skills_dir_docs_and_post_code_preser
     for skill_name in (
         "go-api-structure",
         "impeccable",
-        "no-slop-ui",
+        "visual-ui-craft",
         "animation-principles",
         "sql-optimization-patterns",
         "test-driven-development",
@@ -687,7 +687,7 @@ def test_pre_code_manifest_happy_path_touch_skills_dir_docs_and_post_code_preser
     for expected_skill in (
         "go-api-structure",
         "impeccable",
-        "no-slop-ui",
+        "visual-ui-craft",
         "animation-principles",
         "sql-optimization-patterns",
         "test-driven-development",

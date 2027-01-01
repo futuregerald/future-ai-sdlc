@@ -80,6 +80,8 @@ Anything deliberately pushed out of scope or waiting on a future phase.
 
 **Every plan MUST start with this header and an explicit `Acceptance Criteria & Success Metrics` section:**
 
+**UX Psychology Decisions (user-facing conversion, onboarding, auth, pricing, or form flows):** Apply [`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md) (when installed) to include a `## UX Psychology Decisions` table (`Flow / Screen`, `Principle`, `Before / Baseline`, `Planned UX Change`, `Ethical Check`) enforcing ethical red lines (no confirmshaming dismiss labels, no fake urgency countdowns, like-for-like contrast billing units, real endowed progress, no pre-selected subscriptions, no fictitious strikethroughs, no unanchored `"Cheaper"` badges, no hover-only essential tooltips) — or an explicit `N/A — non-UI/internal-only` reason for backend or pure-refactor plans.
+
 ```markdown
 # [Feature Name] Implementation Plan
 
@@ -122,6 +124,12 @@ Every commitment made to the user for this phase — from the Product/Business G
 **Affected Callers:**
 - Breaking callers (with consequence): ...
 - Untested unbroken callers: ...
+
+## UX Psychology Decisions
+*(Include table using `future-ux-psych` when touching user-facing forms, onboarding, auth/signup, pricing, upgrades, or conversion flows — or `N/A — non-UI/internal-only <reason>` otherwise.)*
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| ... | Smart Defaults / Goal Gradient / Reciprocity / IKEA & Endowment / Loss Aversion / Contrast Effect | ... | ... | ... |
 
 ---
 ```

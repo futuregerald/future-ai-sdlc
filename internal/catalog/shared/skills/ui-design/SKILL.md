@@ -29,7 +29,7 @@ Generate **3 genuinely different, high-fidelity HTML prototypes of the exact sam
 
 ### Step 1: Load Point-of-View Brief, Existing Design Context, and Real Assets
 1. Read the confirmed Phase 0 brief (`docs/point-of-view/<slug>.md` or `~/.claude/point-of-view/<slug>.md`), `PRODUCT.md`, `DESIGN.md`, and any existing design tokens/components in the repo.
-2. Read [`../huashu-design/SKILL.md`](../huashu-design/SKILL.md) and [`../no-slop-ui/SKILL.md`](../no-slop-ui/SKILL.md).
+2. Read [`../huashu-design/SKILL.md`](../huashu-design/SKILL.md) and [`../visual-ui-craft/SKILL.md`](../visual-ui-craft/SKILL.md).
 3. If real brands or products appear in the UI, fetch their real logos/assets first per `huashu-design` §1.a (`references/brand-asset-protocol.md`). Never use fake SVG approximations or `Lorem ipsum`.
 4. Write a concise **shared design spec** covering:
    - Target user and primary job-to-be-done (from the Phase 0 brief)
@@ -51,7 +51,7 @@ Spawn 3 parallel sub-agents (or generate sequentially with strict context separa
 
 **Hard quality rules across all 3 prototypes:**
 - **Structural divergence:** The 3 prototypes MUST have visibly different layout skeletons (e.g., split-pane workbench vs. editorial single-column canvas vs. spatial command deck)—never the same wireframe with 3 color themes.
-- **Readability floor:** Body copy `>= 14px`, labels `>= 12px`, contrast `>= 4.5:1`, and zero `no-slop-ui` tells (no purple-gradient everything, no emoji icons, no left-border fingernail cards, no default Inter/Roboto display headers).
+- **Readability floor:** Body copy `>= 14px`, labels `>= 12px`, contrast `>= 4.5:1`, and zero `visual-ui-craft` tells (no purple-gradient everything, no emoji icons, no left-border fingernail cards, no default Inter/Roboto display headers).
 - **Interactive:** Tabs switch, modals/drawers open, hover and active states respond.
 
 ### Step 3: Build & Open the Single 3-Prototype Comparison HTML Page (`design-demos/index.html`)

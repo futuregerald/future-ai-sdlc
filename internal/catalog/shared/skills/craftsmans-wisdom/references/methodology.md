@@ -41,7 +41,7 @@ What AI does badly is what makes work great: unexpected details, deeper meaning,
 
 | Test | Ask | Used in |
 |---|---|---|
-| Swap test | Replace the subject with a different one. Does anything else need to change? If not, it's a template. | `no-slop-ui` ("One template for every subject"), `editor-pass` ("Swap test") |
+| Swap test | Replace the subject with a different one. Does anything else need to change? If not, it's a template. | `visual-ui-craft` ("One template for every subject"), `editor-pass` ("Swap test") |
 | Green cup | "The cup is green but may as well have been blue." Can you name the reason for each visible decision? | `editor-pass` ("Green-cup audit"), stage 3 questions |
 | One level deeper | What need did the user not state but will have? | `editor-pass` ("One level deeper"), stage 1 questions |
 | Burrito check | Am I accepting this because it's fast, or because it's good? | stage 3 questions |
