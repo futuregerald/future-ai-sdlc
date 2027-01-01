@@ -2125,6 +2125,8 @@ func TestFutureUXPsychCatalogInvariants(t *testing.T) {
 		"gemini-helium-",
 		"ops worker",
 		"0.5×",
+		"0.5x",
+		"~/.gemini/",
 	}
 	for _, p := range []string{
 		"shared/skills/future-ux-psych/SKILL.md",
@@ -2133,11 +2135,46 @@ func TestFutureUXPsychCatalogInvariants(t *testing.T) {
 		"shared/skills/copy-edit/SKILL.md",
 		"claude/commands/copy-edit.md",
 		"opencode/commands/copy-edit.md",
+		"claude/CLAUDE-LIGHT.md",
 	} {
 		low := strings.ToLower(readMust(p))
 		for _, bad := range nonAgyForbidden {
 			if strings.Contains(low, strings.ToLower(bad)) {
 				t.Errorf("%s leaked Antigravity-only term %q", p, bad)
+			}
+		}
+	}
+
+	piiPat := regexp.MustCompile(
+		`/(?:[U]sers|[h]ome)/[A-Za-z0-9._-]+` +
+			`|AI[z]a|sk-[a]nt-|gh[p]_|github_[p]at_|xox[baprs]-|AKI[A]` +
+			`|\.atlassian\.net\b`,
+	)
+	hygieneFiles := []string{
+		"shared/skills/copy-edit/SKILL.md",
+		"claude/commands/copy-edit.md",
+		"opencode/commands/copy-edit.md",
+		"claude/CLAUDE-LIGHT.md",
+		"antigravity/GEMINI-LIGHT.md",
+	}
+	if err := fs.WalkDir(FS, "shared/skills/future-ux-psych", func(p string, d fs.DirEntry, wErr error) error {
+		if wErr != nil || d.IsDir() {
+			return wErr
+		}
+		if strings.HasSuffix(strings.ToLower(p), ".png") {
+			return nil
+		}
+		hygieneFiles = append(hygieneFiles, p)
+		return nil
+	}); err != nil {
+		t.Fatalf("walking future-ux-psych for hygiene check: %v", err)
+	}
+	for _, p := range hygieneFiles {
+		s := readMust(p)
+		for idx, raw := range strings.Split(s, "\n") {
+			cleaned := strings.ReplaceAll(raw, "your-site.atlassian.net", "")
+			if match := piiPat.FindString(cleaned); match != "" {
+				t.Errorf("catalog file %s:%d matched forbidden hygiene pattern %q", p, idx+1, match)
 			}
 		}
 	}

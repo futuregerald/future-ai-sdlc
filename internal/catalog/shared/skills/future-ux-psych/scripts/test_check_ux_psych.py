@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import os
 import struct
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -354,4 +356,273 @@ def test_real_worked_examples_and_skill_dir_pass():
     assert check_ux_psych.check_document(text, mode="copy-edit") == []
     assert check_ux_psych.check_document(text, mode="auto") == []
     assert check_ux_psych.verify_assets(skill_dir) == []
+
+
+def test_table_validation_not_bypassed_by_fenced_or_trailing_na():
+    with_fenced_na = """## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Storage modal | Loss Aversion & Status Quo Bias | Generic prompt | Dismiss reads 'I'll risk it' to boost conversions | Shows real storage quota limits clearly to users |
+
+```markdown
+N/A — internal-only backend refactor with no UI changes.
+```
+"""
+    found = check_ux_psych.check_document(with_fenced_na, mode="plan")
+    assert problems_matching(found, "confirmshaming")
+
+    fenced_only_na = """## UX Psychology Decisions
+
+```markdown
+N/A — internal-only backend refactor with no UI changes.
+```
+"""
+    found_fenced_only = check_ux_psych.check_document(fenced_only_na, mode="plan")
+    assert problems_matching(found_fenced_only, "markdown table")
+
+    with_unfenced_na = """## UX Psychology Decisions
+
+N/A — internal-only backend refactor with no UI changes.
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Storage modal | Loss Aversion & Status Quo Bias | Generic prompt | Dismiss reads 'I'll risk it' to boost conversions | Shows real storage quota limits clearly to users |
+"""
+    found_unfenced = check_ux_psych.check_document(with_unfenced_na, mode="plan")
+    assert problems_matching(found_unfenced, "confirmshaming")
+
+
+def test_auto_mode_requires_ux_section_even_when_other_section_has_na():
+    doc = """# Implementation Plan
+
+## Roadmap
+
+N/A — single-plan change with no multi-phase roadmap required.
+
+## Tasks
+
+1. Refactor queue worker.
+"""
+    found = check_ux_psych.check_document(doc, mode="auto")
+    assert problems_matching(found, "no ux psychology section found")
+
+
+def test_multi_table_sections_validate_every_table():
+    plan_two_tables = """## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Setup form | Smart Defaults | Blank fields | Pre-fill detected timezone with one-tap override | Defaults reflect majority behavior and stay editable |
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Upgrade modal | Loss Aversion & Status Quo Bias | Generic CTA | Add dismiss link 'I will risk it' on upgrade prompt | Keeps real quota policy visible to users |
+"""
+    found_plan = check_ux_psych.check_document(plan_two_tables, mode="plan")
+    assert problems_matching(found_plan, "confirmshaming")
+
+    copy_two_tables = """## 4. UX Interaction & Decision Psychology Suggestions (`future-ux-psych`)
+
+| # | Location / Flow Step | UX Principle | Before / Friction | After / Suggested Change | Ethical Check |
+|---|---|---|---|---|---|
+| U1 | Audit preview | Reciprocity & Value First | Blurred score | Show real score and top three findings upfront | Delivers genuine standalone value without hostage walls |
+
+| # | Location / Flow Step | UX Principle | Before / Friction | After / Suggested Change | Ethical Check |
+|---|---|---|---|---|---|
+| U2 | Upgrade modal | Loss Aversion & Status Quo Bias | Generic prompt | Add 'Continue without protection' dismiss link | Keeps real quota policy visible to users |
+"""
+    found_copy = check_ux_psych.check_document(copy_two_tables, mode="copy-edit")
+    assert problems_matching(found_copy, "confirmshaming")
+
+    copy_dup_across_tables = """## 4. UX Interaction & Decision Psychology Suggestions (`future-ux-psych`)
+
+| # | Location / Flow Step | UX Principle | Before / Friction | After / Suggested Change | Ethical Check |
+|---|---|---|---|---|---|
+| U1 | Audit preview | Reciprocity & Value First | Blurred score | Show real score and top three findings upfront | Delivers genuine standalone value without hostage walls |
+
+| # | Location / Flow Step | UX Principle | Before / Friction | After / Suggested Change | Ethical Check |
+|---|---|---|---|---|---|
+| U1 | Signup wall | IKEA & Endowment Effects | Cold email form | Let visitors name workspace before signup prompt | Preserves local draft cleanly with neutral exit |
+"""
+    found_dup = check_ux_psych.check_document(copy_dup_across_tables, mode="copy-edit")
+    assert problems_matching(found_dup, "duplicate")
+
+
+def test_escaped_pipe_in_table_cell_parses_and_catches_dark_pattern():
+    doc = r"""## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Upgrade modal | Loss Aversion & Status Quo Bias | Option A \| Option B generic dialog | Primary Upgrade \| Secondary "I'll risk it" dismiss | Explains storage quota limits clearly before dismissal |
+"""
+    found = check_ux_psych.check_document(doc, mode="plan")
+    assert problems_matching(found, "confirmshaming")
+
+    clean = r"""## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Setup form | Smart Defaults | Timezone \| Locale blank inputs | Pre-fill detected timezone \| locale with one-tap edit | Defaults reflect majority behavior and stay editable |
+"""
+    assert check_ux_psych.check_document(clean, mode="plan") == []
+
+
+def test_copy_edit_u0_sidebar_and_duplicate_column_binding_rejected():
+    u0_doc = VALID_COPY_EDIT.replace("| U1 |", "| U0 |")
+    assert problems_matching(check_ux_psych.check_document(u0_doc, mode="copy-edit"), "u1, u2")
+
+    sidebar_doc = """## 4. UX Interaction & Decision Psychology Suggestions (`future-ux-psych`)
+
+| Sidebar | Location / Flow Step | UX Principle | Before / Friction | After / Suggested Change | Ethical Check |
+|---|---|---|---|---|---|
+| U1 | Audit preview | Reciprocity & Value First | Blurred score | Show real score upfront | Delivers genuine free value upfront without walls |
+"""
+    assert problems_matching(check_ux_psych.check_document(sidebar_doc, mode="copy-edit"), "missing '#'")
+
+    dup_col_plan = """## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / After | Ethical Check |
+|---|---|---|---|
+| Setup form | Smart Defaults | Pre-fill timezone | Defaults reflect majority behavior and stay editable |
+"""
+    assert problems_matching(check_ux_psych.check_document(dup_col_plan, mode="plan"), "duplicate column")
+
+
+def test_contrast_unit_mismatch_precision_and_non_pricing_exemption():
+    good_two_year = """## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Checkout add-on | Contrast Effect & Anchoring | Isolated protection card | Show $199 for 2 years — 10.5% of your $1,899 laptop inline in cart | Compares total two-year protection cost to hardware purchase transparently |
+"""
+    assert check_ux_psych.check_document(good_two_year, mode="plan") == []
+
+    good_annual_pair = """## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Checkout add-on | Contrast Effect & Anchoring | Isolated $49/mo backup add-on | Show $588/yr ($49/mo) — 31% of your $1,899/yr plan inline in checkout | Both figures use annual billing units so total yearly spend is transparent |
+"""
+    assert check_ux_psych.check_document(good_annual_pair, mode="plan") == []
+
+    good_non_pricing = """## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Workspace setup | Smart Defaults | Blank inputs for $49/mo teams on $1,899/yr plans | Pre-select timezone matching 80% of teams and alert at 80% of storage | Defaults match genuine majority behavior and remain editable before submission |
+"""
+    assert check_ux_psych.check_document(good_non_pricing, mode="plan") == []
+
+    bad_below_annual = """## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Checkout add-on | Contrast Effect & Anchoring | $49/mo backup add-on shown alone | Place below $1,899/yr plan with 'Just 2.6%' badge | Anchors add-on pricing inline beside the primary subscription |
+"""
+    assert problems_matching(check_ux_psych.check_document(bad_below_annual, mode="plan"), "unit mismatch")
+
+    bad_two_anchors = """## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Checkout add-on | Contrast Effect & Anchoring | Standalone add-on card | Show $49/mo (Just 2.6% of $1,899/yr Pro vs $2,400/yr Enterprise) | Compares add-on inline beside Pro and Enterprise tiers |
+"""
+    assert problems_matching(check_ux_psych.check_document(bad_two_anchors, mode="plan"), "unit mismatch")
+
+    bad_unformatted_anchor = """## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Checkout add-on | Contrast Effect & Anchoring | Standalone $49/mo protection | Show $49/mo (2.6%) beside $1899 laptop in cart | Places protection inline beside hardware checkout summary |
+"""
+    assert problems_matching(check_ux_psych.check_document(bad_unformatted_anchor, mode="plan"), "unit mismatch")
+
+    bad_five_digit_anchor = """## UX Psychology Decisions
+
+| Flow / Screen | Principle | Before / Baseline | Planned UX Change | Ethical Check |
+|---|---|---|---|---|
+| Enterprise checkout | Contrast Effect & Anchoring | Standalone $49/mo audit add-on | Show $49/mo — just 0.4% of $12,000 enterprise contract | Places audit add-on inline beside enterprise order summary |
+"""
+    assert problems_matching(check_ux_psych.check_document(bad_five_digit_anchor, mode="plan"), "unit mismatch")
+
+
+@pytest.mark.parametrize(
+    "bad_urgency",
+    [
+        "Add a fake 10-minute countdown timer on the account upgrade modal",
+        "Banner reads offer ends in 10 minutes on account page",
+        "Upgrade modal says only 3 spots left for your account",
+        "Display a limited-time offer banner on the account billing screen",
+    ],
+)
+def test_fake_and_ungrounded_urgency_variants_caught(bad_urgency):
+    text = VALID_PLAN.replace(
+        "Show the actual 3 files over quota and real 14-day billing cycle grace period with neutral Keep free plan dismiss",
+        bad_urgency,
+    )
+    found = check_ux_psych.check_document(text, mode="plan")
+    assert problems_matching(found, "urgency")
+
+
+def test_real_retention_grace_period_passes():
+    text = VALID_PLAN.replace(
+        "Show the actual 3 files over quota and real 14-day billing cycle grace period with neutral Keep free plan dismiss",
+        "Show countdown to the 3-day retention grace period with neutral Keep free plan dismiss",
+    )
+    assert check_ux_psych.check_document(text, mode="plan") == []
+
+
+@pytest.mark.parametrize(
+    "shame",
+    [
+        "Secondary dismiss button says 'I will risk it'",
+        "Dismiss link reads 'No thanks I prefer paying more'",
+        "Secondary CTA reads 'I'd rather lose my files'",
+        "Dismiss CTA reads 'Continue without protection'",
+    ],
+)
+def test_generalized_confirmshaming_variants_caught(shame):
+    text = VALID_PLAN.replace(
+        "Show the actual 3 files over quota and real 14-day billing cycle grace period with neutral Keep free plan dismiss",
+        shame,
+    )
+    found = check_ux_psych.check_document(text, mode="plan")
+    assert problems_matching(found, "confirmshaming")
+
+
+def test_verify_assets_rejects_symlinks_and_scans_extra_suffixes(tmp_path):
+    skill = build_valid_skill_dir(tmp_path / "sym")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("external content\n", encoding="utf-8")
+    os.symlink(outside, skill / "references" / "escape.md")
+    found = check_ux_psych.verify_assets(skill)
+    assert problems_matching(found, "symlink")
+
+    skill2 = build_valid_skill_dir(tmp_path / "suffix")
+    (skill2 / "notes.TXT").write_text("Check out " + "mob" + "bin today\n", encoding="utf-8")
+    found2 = check_ux_psych.verify_assets(skill2)
+    assert problems_matching(found2, "banned")
+
+
+def test_cli_help_exits_zero_and_invalid_utf8_exits_two_cleanly(tmp_path):
+    help_res = run_cli("--help")
+    assert help_res.returncode == 0
+    assert "usage:" in help_res.stdout.lower()
+
+    bad_utf8 = tmp_path / "binary.md"
+    bad_utf8.write_bytes(b"\xff\xfe\x00\x80not utf8")
+    bin_res = run_cli("--mode", "auto", str(bad_utf8))
+    assert bin_res.returncode == 2
+    assert "traceback" not in bin_res.stderr.lower()
+    assert bin_res.stderr.strip()
+
+
+def test_copy_edit_heading_regex_no_polynomial_redos():
+    evil = "##" + (" " * 50000)
+    start = time.perf_counter()
+    assert check_ux_psych.COPY_EDIT_HEADING_RE.match(evil) is None
+    elapsed = time.perf_counter() - start
+    assert elapsed < 0.1
+
 

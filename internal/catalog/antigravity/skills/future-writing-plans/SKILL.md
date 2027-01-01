@@ -80,6 +80,8 @@ Anything deliberately pushed out of scope or waiting on a future phase.
 
 **Every plan MUST start with this header and an explicit `Acceptance Criteria & Success Metrics` section:**
 
+**UX Psychology Decisions (user-facing conversion, onboarding, auth, pricing, or form flows):** Apply [`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md) (when installed) to include a `## UX Psychology Decisions` table (`Flow / Screen`, `Principle`, `Before / Baseline`, `Planned UX Change`, `Ethical Check`) enforcing ethical red lines (no confirmshaming dismiss labels, no fake urgency countdowns, like-for-like contrast billing units, real endowed progress) — or an explicit `N/A — non-UI/internal-only` reason for backend or pure-refactor plans.
+
 ```markdown
 # [Feature Name] Implementation Plan
 
@@ -118,8 +120,6 @@ Every commitment made to the user for this phase — from the Product/Business G
 3. **Override-Blindness Accounting:** Whenever a Tier 1 test relies on overrides (`mock_mode = true`, `base_url_override`, `min_file_size_override`, stub binaries, tiny synthetic payloads), explicitly list what that override blinded (real upstream `Content-Length`/redirects/archive structure, real binary dynamic-linker/`dyld`/flags/timeouts, real model headers/templates, real multi-stage transitions) and cover it via Tier 2/3 for Tier-3-required categories. Never defer verification to "future work" or accept an existence-only / no-op stub (existence-only check, hardcoded single-segment fallback, `nil`-injected dependency) or a `mock_mode` branch skipping real wiring as done.
 4. **Mandatory Production Reachability / Dead-Wiring Gate (integration & multi-phase plans):** Whenever a plan wires subsystems built in earlier phases into an app entrypoint or runtime hub, include an explicit task & verification gate proving every prior-phase subsystem and every allocated/initialized backend handle is reachable from the real non-mock entrypoint with `>=1` live production call site (zero create+destroy-only dead fields, zero `nil`-injected production detectors/backends).
 5. **Live-Entrypoint & Fork-History Porting Rule:** When rebuilding, porting, or migrating a fork or reference repo, trace downward from the live rendered UI/entrypoints and recent git history (what users actually see and run today) — never bulk-port dead upstream registries, static JSON catalogs, or legacy fallback defaults without verifying live UI reachability first.
-
-**UX Psychology Decisions (user-facing conversion, onboarding, auth, pricing, or form flows):** Apply [`../future-ux-psych/SKILL.md`](../future-ux-psych/SKILL.md) (when installed) to include a `## UX Psychology Decisions` table (`Flow / Screen`, `Principle`, `Before / Baseline`, `Planned UX Change`, `Ethical Check`) enforcing ethical red lines (no confirmshaming dismiss labels, no fake urgency countdowns, like-for-like contrast billing units, real endowed progress) — or an explicit `N/A — non-UI/internal-only` reason for backend or pure-refactor plans.
 
 **Affected Callers:**
 - Breaking callers (with consequence): ...

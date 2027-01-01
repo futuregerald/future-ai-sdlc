@@ -39,7 +39,7 @@ Standalone add-on, protection plan, or tier price shown in isolation?
   → 6. Contrast Effect & Anchoring (subject to Unit-Parity Red Line below)
 ```
 
-If a task is purely internal, backend-only, or a non-UI refactor, emit an explicit exemption (`N/A — <reason >=4 words>`) instead of forcing UX principles onto non-UI work.
+A single flow with multiple distinct frictions may emit one row per matching principle; if a task is backend-only, internal, or a minor UI tweak with none of these six frictions, emit `N/A — <reason >=4 words>`.
 
 ## The 6 Principles at a Glance
 
