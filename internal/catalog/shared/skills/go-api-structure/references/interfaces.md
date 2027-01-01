@@ -9,6 +9,7 @@ Every block below marked **complete file** compiles as written. Blocks marked
 - [Fakes](#fakes)
 - [Non-determinism: clock, IDs, randomness](#non-determinism-clock-ids-randomness)
 - [Transactions across stores](#transactions-across-stores)
+- [Swappable AI and external engines (domain capability interfaces)](#swappable-ai-and-external-engines-domain-capability-interfaces)
 - [Breaking an import cycle](#breaking-an-import-cycle)
 - [Errors across the boundary](#errors-across-the-boundary)
 
@@ -518,7 +519,394 @@ protect.
 
 If the two writes span **services rather than stores**, a shared transaction is not
 available. Use the transactional outbox: write the row and an event in one local
-transaction, publish from the outbox, and make the consumer idempotent.
+transaction, publish from the outbox, and make the consumer idempotent. Full decision matrix
+and Postgres + `pgx/v5` implementation in [`references/events.md`](events.md).
+
+## Swappable AI and external engines (domain capability interfaces)
+
+When a service calls an AI orchestration framework (ADK-Go, LangChain/LangGraph, or an external
+Python agent service), the natural mistake is wrapping a low-level generic `LLMClient`
+(`Complete(prompt) string`). That seam breaks on the first real swap: ADK-Go, LangGraph, and a
+remote agent microservice disagree completely on tool loops, conversation state, structured
+cards, and memory.
+
+Instead, declare narrow **domain-level capability interfaces** in the consuming domain package
+using pure Go domain types — zero `adk`, `genai`, `openai`, or `go.laravel.com` imports — and
+layer cross-cutting concerns like token/cost metering as a **decorator** around that domain
+interface.
+
+### 1. Consumer-side interfaces, pure domain types, and metering decorator
+
+```go
+// fragment — internal/coaching/coaching.go
+package coaching
+
+import "context"
+
+type ChatInput struct {
+	UserID    string
+	SessionID string
+	Message   string
+}
+
+type Usage struct {
+	Model        string
+	InputTokens  int64
+	OutputTokens int64
+	CostMicros   int64
+}
+
+// ChatEvent is a pure domain stream item — never a vendor SDK chunk.
+type ChatEvent struct {
+	Delta string
+	Done  bool
+	Usage *Usage
+	Err   error
+}
+
+// ChatCoach is the domain capability seam. Swapping ADK-Go for LangGraph or an
+// external HTTP service means replacing the concrete adapter, not this contract.
+type ChatCoach interface {
+	StreamReply(ctx context.Context, in ChatInput) (<-chan ChatEvent, error)
+}
+
+type UsageRecorder interface {
+	RecordUsage(ctx context.Context, userID, sessionID string, u Usage) error
+}
+
+// MeteredCoach decorates any ChatCoach so billing/telemetry survives engine swaps.
+type MeteredCoach struct {
+	next   ChatCoach
+	ledger UsageRecorder
+}
+
+func NewMeteredCoach(next ChatCoach, ledger UsageRecorder) *MeteredCoach {
+	return &MeteredCoach{next: next, ledger: ledger}
+}
+
+func (m *MeteredCoach) StreamReply(ctx context.Context, in ChatInput) (<-chan ChatEvent, error) {
+	upstream, err := m.next.StreamReply(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := make(chan ChatEvent, 16)
+	go func() {
+		defer close(out)
+		for ev := range upstream {
+			if ev.Done && ev.Usage != nil {
+				// Record with a detached budget if the client disconnected right at Done.
+				_ = m.ledger.RecordUsage(context.WithoutCancel(ctx), in.UserID, in.SessionID, *ev.Usage)
+			}
+			select {
+			case out <- ev:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return out, nil
+}
+```
+
+### 2. Domain service + concrete Postgres repository (`pgx/v5`)
+
+```go
+// fragment — internal/goals/goals.go & internal/goals/service.go
+package goals
+
+import (
+	"context"
+	"errors"
+)
+
+var (
+	ErrNotFound        = errors.New("goals: not found")
+	ErrVersionConflict = errors.New("goals: version conflict")
+)
+
+type Goal struct {
+	ID      string
+	UserID  string
+	Title   string
+	Version int64
+}
+
+type Store interface {
+	UpdateTitle(ctx context.Context, userID, goalID, title string, expectedVersion int64) (Goal, error)
+}
+
+type Service struct {
+	store Store
+}
+
+func NewService(store Store) *Service { return &Service{store: store} }
+
+func (s *Service) Rename(ctx context.Context, userID, goalID, title string, version int64) (Goal, error) {
+	if title == "" {
+		return Goal{}, errors.New("goals: title required")
+	}
+	return s.store.UpdateTitle(ctx, userID, goalID, title, version)
+}
+```
+
+```go
+// fragment — internal/store/postgres/goals.go
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"example.com/coach-service/internal/goals"
+)
+
+var _ goals.Store = (*GoalRepo)(nil)
+
+type GoalRepo struct{ pool *pgxpool.Pool }
+
+// Return the concrete struct; consumers accept the narrow interface.
+func NewGoalRepo(pool *pgxpool.Pool) *GoalRepo { return &GoalRepo{pool: pool} }
+
+func (r *GoalRepo) UpdateTitle(ctx context.Context, userID, goalID, title string, expectedVersion int64) (goals.Goal, error) {
+	const q = `
+		UPDATE goals
+		   SET title = $1, version = version + 1
+		 WHERE id = $2 AND user_id = $3 AND version = $4
+		 RETURNING id, user_id, title, version`
+
+	var g goals.Goal
+	err := r.pool.QueryRow(ctx, q, title, goalID, userID, expectedVersion).
+		Scan(&g.ID, &g.UserID, &g.Title, &g.Version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Distinguish missing row vs stale version without leaking pgx.ErrNoRows.
+		var exists bool
+		if checkErr := r.pool.QueryRow(ctx,
+			`SELECT EXISTS(SELECT 1 FROM goals WHERE id = $1 AND user_id = $2)`,
+			goalID, userID,
+		).Scan(&exists); checkErr != nil {
+			return goals.Goal{}, fmt.Errorf("check goal existence: %w", checkErr)
+		}
+		if exists {
+			return goals.Goal{}, goals.ErrVersionConflict
+		}
+		return goals.Goal{}, goals.ErrNotFound
+	}
+	if err != nil {
+		return goals.Goal{}, fmt.Errorf("update goal title: %w", err)
+	}
+	return g, nil
+}
+```
+
+### 3. Two swappable AI adapters implementing the exact same domain interface
+
+```go
+// fragment — internal/adapters/adk/coach.go (in-process ADK-Go adapter)
+package adk
+
+import (
+	"context"
+
+	"example.com/coach-service/internal/coaching"
+)
+
+var _ coaching.ChatCoach = (*Coach)(nil)
+
+type Coach struct {
+	model string
+	// ADK-Go runner/session client lives privately inside this adapter package.
+}
+
+func NewCoach(model string) *Coach { return &Coach{model: model} }
+
+func (c *Coach) StreamReply(ctx context.Context, in coaching.ChatInput) (<-chan coaching.ChatEvent, error) {
+	out := make(chan coaching.ChatEvent, 8)
+	go func() {
+		defer close(out)
+		// Translate ADK-Go runner stream chunks into pure coaching.ChatEvent values.
+		select {
+		case out <- coaching.ChatEvent{Delta: "Let's break down " + in.Message}:
+		case <-ctx.Done():
+			return
+		}
+		select {
+		case out <- coaching.ChatEvent{
+			Done:  true,
+			Usage: &coaching.Usage{Model: c.model, InputTokens: 120, OutputTokens: 48, CostMicros: 35},
+		}:
+		case <-ctx.Done():
+		}
+	}()
+	return out, nil
+}
+```
+
+```go
+// fragment — internal/adapters/langgraph/coach.go (external Python/LangGraph HTTP adapter)
+package langgraph
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+
+	"example.com/coach-service/internal/coaching"
+)
+
+var _ coaching.ChatCoach = (*Coach)(nil)
+
+type Coach struct {
+	baseURL string
+	client  *http.Client
+}
+
+func NewCoach(baseURL string, client *http.Client) *Coach {
+	return &Coach{baseURL: baseURL, client: client}
+}
+
+func (c *Coach) StreamReply(ctx context.Context, in coaching.ChatInput) (<-chan coaching.ChatEvent, error) {
+	body, err := json.Marshal(map[string]string{
+		"user_id": in.UserID, "session_id": in.SessionID, "message": in.Message,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("marshal langgraph request: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/v1/chat", bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("build langgraph request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("call langgraph: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("langgraph returned %d", resp.StatusCode)
+	}
+
+	out := make(chan coaching.ChatEvent, 8)
+	go func() {
+		defer close(out)
+		defer func() { _ = resp.Body.Close() }()
+		var reply struct {
+			Text         string `json:"text"`
+			Model        string `json:"model"`
+			InputTokens  int64  `json:"input_tokens"`
+			OutputTokens int64  `json:"output_tokens"`
+			CostMicros   int64  `json:"cost_micros"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&reply); err != nil {
+			select {
+			case out <- coaching.ChatEvent{Err: fmt.Errorf("decode langgraph reply: %w", err)}:
+			case <-ctx.Done():
+			}
+			return
+		}
+		select {
+		case out <- coaching.ChatEvent{Delta: reply.Text}:
+		case <-ctx.Done():
+			return
+		}
+		select {
+		case out <- coaching.ChatEvent{
+			Done: true,
+			Usage: &coaching.Usage{
+				Model:        reply.Model,
+				InputTokens:  reply.InputTokens,
+				OutputTokens: reply.OutputTokens,
+				CostMicros:   reply.CostMicros,
+			},
+		}:
+		case <-ctx.Done():
+		}
+	}()
+	return out, nil
+}
+```
+
+### 4. Thin HTTP transport handler + explicit `cmd/server/main.go` composition root
+
+```go
+// fragment — internal/httpapi/goals.go (zero pgx, zero ADK, zero LangGraph imports)
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"example.com/coach-service/internal/goals"
+)
+
+type goalRenamer interface {
+	Rename(ctx context.Context, userID, goalID, title string, version int64) (goals.Goal, error)
+}
+
+func handleRenameGoal(svc goalRenamer) http.HandlerFunc {
+	type request struct {
+		Title   string `json:"title"`
+		Version int64  `json:"version"`
+	}
+	type response struct {
+		ID      string `json:"id"`
+		Title   string `json:"title"`
+		Version int64  `json:"version"`
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		req, err := decode[request](w, r)
+		if err != nil {
+			status, msg := decodeStatus(err)
+			writeError(w, status, msg)
+			return
+		}
+		userID, ok := userIDFrom(r.Context())
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		g, err := svc.Rename(r.Context(), userID, r.PathValue("id"), req.Title, req.Version)
+		switch {
+		case errors.Is(err, goals.ErrVersionConflict):
+			writeError(w, http.StatusConflict, "version_conflict")
+		case errors.Is(err, goals.ErrNotFound):
+			writeError(w, http.StatusNotFound, "goal not found")
+		case err != nil:
+			writeError(w, http.StatusInternalServerError, "internal error")
+		default:
+			_ = encode(w, http.StatusOK, response{ID: g.ID, Title: g.Title, Version: g.Version})
+		}
+	}
+}
+```
+
+```go
+// fragment — cmd/server/main.go (composition root: zero DI magic, 1-line engine swap)
+func wire(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) (http.Handler, error) {
+	goalRepo := postgres.NewGoalRepo(pool)
+	usageRepo := postgres.NewUsageRepo(pool)
+	goalSvc := goals.NewService(goalRepo)
+
+	var baseCoach coaching.ChatCoach
+	switch cfg.AI.Engine {
+	case "langgraph":
+		baseCoach = langgraph.NewCoach(cfg.AI.LangGraphURL, &http.Client{Timeout: 45 * time.Second})
+	default:
+		baseCoach = adk.NewCoach(cfg.AI.Model)
+	}
+	// Metering wraps the domain seam, so both ADK-Go and LangGraph write to usage_ledger identically.
+	coach := coaching.NewMeteredCoach(baseCoach, usageRepo)
+
+	return httpapi.NewServer(cfg.HTTP, goalSvc, coach).Handler(), nil
+}
+```
 
 ## Breaking an import cycle
 

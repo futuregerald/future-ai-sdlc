@@ -97,7 +97,9 @@ either way.
 - Confine driver-specific error decoding to one function, so "swap the database" stays true.
 - One workflow writing atomically through two stores is the case these rules do not solve on
   their own. See "Transactions across stores" in `interfaces.md` — the domain declares an
-  `Atomic` interface, the adapter owns the transaction.
+  `Atomic` interface, the adapter owns the transaction. When the side effect must survive a
+  process restart or fan out to multiple async consumers, pair that transaction with a
+  Postgres transactional outbox — see [`events.md`](events.md).
 
 ### `internal/httpapi/` (or `grpcapi`, `consumer`)
 
@@ -505,8 +507,12 @@ go func() {
 }()
 ```
 
-For one-off work this is fine. Once it happens on every request, bound it with a worker pool
-instead — see `references/concurrency.md`.
+For truly disposable one-off work (like warming a cache), a detached goroutine is fine. Once
+it happens on every request, bound it with a worker pool (`references/concurrency.md`). And if
+the side effect **must not be lost on a container restart or deploy** — welcome emails,
+webhooks, billing updates, RAG indexing, async AI jobs — do **not** use a bare goroutine or an
+in-memory pool at all; write a transactional outbox event instead (see
+[`events.md`](events.md)).
 
 `context.WithoutCancel` requires Go 1.21+. Before that the idiom was to construct a fresh
 `context.Background()` and copy the values across by hand.

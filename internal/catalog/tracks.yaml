@@ -414,10 +414,12 @@ skills:
 - name: go-api-structure
   category: Planning & Architecture
   slash_command: /go-api-structure
-  short: 'Idiomatic Go service architecture: consumer-declared interfaces, HTTP edges, and concurrency.'
-  long: Reference and review guide for structuring Go APIs and services—package layout, consumer-declared
-    interfaces, HTTP handler/DTO boundaries, context propagation, worker-pool backpressure, graceful shutdown,
-    and table-driven tests.
+  short: 'Idiomatic Go modular architecture: consumer interfaces, swappable engines, pragmatic EDA, HTTP edge.'
+  long: Reference and review guide for structuring modular Go APIs and services—domain-oriented package
+    layout, consumer-declared narrow interfaces, thin HTTP transport shells with OpenAPI contracts,
+    swappable AI/external capability interfaces with decorators, pragmatic event-driven architecture (EDA)
+    with a Postgres transactional outbox, context propagation, worker-pool backpressure, graceful shutdown,
+    and functional tests.
   starter_prompt: /go-api-structure Review our Go service package layout and HTTP handler boundaries
 - name: test-driven-development
   category: Engineering & TDD
